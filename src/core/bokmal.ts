@@ -1754,6 +1754,23 @@ const pairs: [string, string][] = [
   ['kjensler', 'følelser'],
   ['skylda', 'skylden'],
   ['toglinja', 'toglinjen'],
+  ['varsam', 'varsom'],
+  ['varsamt', 'varsomt'],
+  ['varsame', 'varsomme'],
+  ['varsamheit', 'varsomhet'],
+  ['varsamheita', 'varsomheten'],
+  ['seljar', 'selger'],
+  ['seljaren', 'selgeren'],
+  ['seljarar', 'selgere'],
+  ['seljarane', 'selgerne'],
+  ['fyrverkeriseljar', 'fyrverkeriselger'],
+  ['fyrverkeriseljaren', 'fyrverkeriselgeren'],
+  ['fyrverkeriseljarar', 'fyrverkeriselgere'],
+  ['fyrverkeriseljarane', 'fyrverkeriselgerne'],
+  ['feiring', 'feiring'],
+  ['feiringa', 'feiringen'],
+  ['feiringar', 'feiringer'],
+  ['feiringane', 'feiringene'],
 ]
 
 const entries = pairs.filter(([from, to]) => from !== to)
@@ -1780,6 +1797,10 @@ const phrases: [RegExp, string][] = [
   [/startar att/giu, 'starter igjen'],
   [/opnar opp/giu, 'åpner opp'],
   [/med ope/giu, 'med åpent'],
+  [/\bdei sel til\b/giu, 'de selger til'],
+  [/\bde sel til\b/giu, 'de selger til'],
+  [/\bdei sel\b/giu, 'de selger'],
+  [/\bde sel\b/giu, 'de selger'],
 ]
 
 function matchCase(source: string, replacement: string) {

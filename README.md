@@ -1,32 +1,36 @@
-# Rolig Avis
+# Avis
 
-En lokal, reklamefri og 100 % objektiv dagsavis på bokmål for Trondheim og Norge, utformet som en minimalistisk papiravis. **Forsiden** viser dagens åtte viktigste saker med hovedoppslag i to spalter. **Trondheim** samler lokale saker. **Alle saker** viser hele det filtrerte utvalget, nyeste først. Alle kilder (NRK, VG, TV 2, NRK Trøndelag og Adresseavisen) er alltid med i bakgrunnen uten kildevalg, og lengre brødtekstavsnitt hentes fra åpne artikler. Saker med reell uenighet eller forslag viser korte, objektive argumenter **For** og **Mot**. Tekststørrelse (`A−` / `A+`) lagres lokalt i nettleseren.
+En reklamefri, objektiv og minimalistisk dagsavis på bokmål for Trondheim, Norge og verden — utformet som en klassisk norsk papiravis.
 
-## Start på PC eller Mac
+- **Alt i én avis:** Forsiden øverst, deretter **Trondheim**, **Norge** og **Verden**.
+- **Komplett nyhetsbilde:** Henter fortløpende fra NRK, NRK Norge, NRK Urix, NRK Trøndelag, VG, TV 2 og Adresseavisen, med ekte pressebilder, lange brødtekster fra åpne kilder og «Les hele artikkelen» rett på siden.
+- **100 % objektivt bokmål:** All tekst normaliseres til rent bokmål uten politisk vinkling. Saker med reell debatt eller forslag viser detaljerte argumenter **For** og **Mot**.
+- **Enkel for leseren:** Kun `A−` / `A+` (lagres lokalt) og seksjonslenker — ingen kildevalg eller forstyrrende menyer.
 
-Bruk Node.js 24 LTS eller nyere. Kjør fra prosjektmappen.
+## Kjøre uavhengig i skyen (automatisk oppdatering)
+
+### Alternativ 1: GitHub Pages + GitHub Actions (helt gratis, ingen server)
+Arbeidsflyten [.github/workflows/publish.yml](.github/workflows/publish.yml) bygger og publiserer en fersk dagsutgave automatisk annenhver time gjennom dagen (`dist/edition.json`).
+- Valgfritt: legg inn `GEMINI_API_KEY` (Google AI Studio) eller `DEEPSEEK_API_KEY` under **Settings → Secrets and variables → Actions** i GitHub-repoet for full KI-redigering av artikler og argumenter.
+
+### Alternativ 2: Google Cloud Run (med egen server)
+Prosjektet inkluderer [Dockerfile](Dockerfile) som kjører både nettsiden og `/api/news` i én container:
+
+```sh
+gcloud run deploy avis --source . --region europe-north1 --allow-unauthenticated --set-env-vars GEMINI_API_KEY=DIN_NØKKEL
+```
+
+## Kjøre lokalt (PC eller Mac)
 
 ```sh
 npm ci
-npm start
+npm run build
+npm run build:edition
+npm run serve
 ```
 
-Åpne [localhost:5176](http://localhost:5176/). På Mac kan du i stedet dobbeltklikke [run-mac.command](run-mac.command). Hvis filen har mistet kjøretillatelsen, kjør `bash run-mac.command` i Terminal. Stopp med Ctrl+C. For utvikling med automatisk omlasting bruker du `npm run dev`.
+Eller bruk `npm start` for utviklingsserver med proxy på [http://localhost:5176/](http://localhost:5176/).
 
-## Valgfri DeepSeek
+## Legge til på iPhone / iPad
 
-Uten nøkkel behandles alt lokalt på rent bokmål. For KI-bearbeiding, kopier [.env.example](.env.example) til `.env`, fyll inn `DEEPSEEK_API_KEY` lokalt og start på nytt. Hold nøkkelen utenfor Git og bruk aldri prefikset `VITE_`.
-
-Med nøkkel sendes kilde, overskrift, ingress og utdrag fra åpne artikler til DeepSeek i grupper på opptil åtte. API-bruk kan koste penger. Standardvalget er `deepseek-chat` med overgang til `deepseek-flash` ved avvist modellnavn. Du kan velge Flash direkte med `DEEPSEEK_MODEL=deepseek-flash`. Se [DeepSeeks modelloversikt](https://api-docs.deepseek.com/quick_start/pricing/).
-
-API-et på 127.0.0.1:5177 nås via `/api` på port 5176. RSS lagres i 15 minutter. Trykk på «Oppdatert»-knappen i navigasjonen for å hente ferske saker. Behold `.cache/summaries.json` for å gjenbruke KI-svar. En forespørsel med usikker betalingsstatus gjentas ikke automatisk. Saker som får helt nye lenker uten overlapp kan bli oppfattet som nye.
-
-## Senere på iPhone
-
-`localhost` viser til enheten du bruker. For iPhone må appen først ha en privat HTTPS-adresse som telefonen når. La en HTTPS-proxy på vertsmaskinen levere `dist/` og videresende `/api/` til `http://127.0.0.1:5177/api/`. Kjør `npm run build` og `npm run api` på verten. Ikke eksponer API-et åpent.
-
-Åpne HTTPS-adressen i Safari, velg **Del → Legg til på Hjem-skjerm**, aktiver **Åpne som nettapp** og velg **Legg til**. Se [Apples veiledning](https://support.apple.com/no-no/guide/iphone/iphea86e5236/ios). En tidligere åpnet utgave kan leses uten nett. Ferske saker krever kontakt med verten.
-
-## Verifisering
-
-Kjør `npm test` for Vitest og `npm run audit` for nye RSS-målinger. Med appen i gang og Chrome installert kjører `npm run qa` nettlesertestene. [Kontrollrapporten](AUDIT_REPORT.md) dokumenterer kilder, målinger og begrensninger.
+Åpne den publiserte HTTPS-adressen i Safari → trykk **Del** → **Legg til på Hjem-skjerm** → **Legg til**.

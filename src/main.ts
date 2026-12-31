@@ -3,15 +3,16 @@ import '@fontsource-variable/source-sans-3'
 import './style.css'
 
 /*
- * Rolig Avis – papiravis-utgaven.
+ * Avis – en minimalistisk, gammelnorsk papiravis-utgave.
  *
- * API-kontrakt (fra /api/news og /api/refresh):
+ * API-kontrakt (fra /api/news eller statisk ./edition.json):
  *   Story { id, title, lead, paragraphs[], section, arguments? { for?, against? },
- *           published, links[{ source, url, paywall, feedId }], local, ai }
+ *           image?, imageCaption?, published, links[{ source, url, paywall, feedId }],
+ *           local, ai }
  *
- * Typene under er bevisst løsere enn kontrakten: et gammelt service worker-cache
- * kan levere eldre JSON (med `points` og uten `lead`/`paragraphs`), så all
- * normalisering skjer defensivt uten at rendering kaster.
+ * Typene under er bevisst løsere enn kontrakten: en gammel service worker-cache
+ * kan levere eldre JSON (med `points` og uten `lead`/`paragraphs`/`image`), så
+ * all normalisering skjer defensivt uten at rendering kaster.
  */
 
 interface WireArguments {
@@ -31,6 +32,8 @@ interface WireStory {
   lead?: unknown
   paragraphs?: unknown
   arguments?: unknown
+  image?: unknown
+  imageCaption?: unknown
   /** Eldre utgaver leverte punkter i stedet for lead/paragraphs. */
   points?: unknown
   published?: unknown
@@ -52,6 +55,8 @@ interface StoryVM {
   lead: string
   paragraphs: string[]
   args: { for?: string; against?: string } | null
+  image: string
+  imageCaption: string
   published: number
   links: { source: string; url: string; paywall: boolean; feedId: string }[]
   local: boolean
@@ -73,6 +78,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
   return node
 }
 
+/* Nøkkelen bevares som 'rolig-size' av hensyn til eksisterende installasjoner. */
 function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem('rolig-' + key) ?? 'null') ?? fallback
@@ -151,6 +157,8 @@ function normalizeStory(raw: unknown, index: number): StoryVM | null {
     lead,
     paragraphs,
     args,
+    image: asString(s.image),
+    imageCaption: asString(s.imageCaption),
     published,
     links,
     local: asBool(s.local),
@@ -159,9 +167,17 @@ function normalizeStory(raw: unknown, index: number): StoryVM | null {
 }
 
 function normalizeEdition(raw: unknown): EditionVM {
-  const edition = (raw && typeof raw === 'object' ? raw : {}) as WireEdition
-  const stories = Array.isArray(edition.stories)
-    ? edition.stories
+  // API-et kan levere enten { stories: [...] } eller en ren liste.
+  let rawStories: unknown = []
+  let edition: WireEdition = {}
+  if (Array.isArray(raw)) {
+    rawStories = raw
+  } else if (raw && typeof raw === 'object') {
+    edition = raw as WireEdition
+    rawStories = edition.stories
+  }
+  const stories = Array.isArray(rawStories)
+    ? rawStories
         .map((story, index) => normalizeStory(story, index))
         .filter((story): story is StoryVM => story !== null)
     : []
@@ -203,27 +219,11 @@ function date() {
 }
 date()
 
-/* ---------- Tilstand ---------- */
+/* ---------- Tekststørrelse: --scale = 1 + size * 0.12, size -1..3 ---------- */
 
-const headings = { today: 'Forsiden', local: 'Trondheim', all: 'Alle saker' } as const
-type View = keyof typeof headings
-
-const tabs = [...document.querySelectorAll<HTMLButtonElement>('.tabs button[data-view]')]
-const sync = $<HTMLButtonElement>('#sync')
-const notice = $('#notice')
-const storiesEl = $<HTMLElement>('#stories')
-const moreBtn = $<HTMLButtonElement>('#more')
-
-let view: View = 'today'
-let data: EditionVM | undefined
-let limit = 16
 let size = read<number>('size', 0)
 if (typeof size !== 'number' || !Number.isFinite(size)) size = 0
 size = Math.min(3, Math.max(-1, Math.round(size)))
-let seq = 0
-let poll: number | undefined
-
-/* ---------- Tekststørrelse: --scale = 1 + size * 0.12, size -1..3 ---------- */
 
 function applyScale() {
   document.documentElement.style.setProperty('--scale', String(1 + size * 0.12))
@@ -239,228 +239,340 @@ applyScale()
 $('#smaller').addEventListener('click', () => scale(-1))
 $('#larger').addEventListener('click', () => scale(1))
 
-$('#top').addEventListener('click', () => window.scrollTo(0, 0))
+/* ---------- Tilstand ---------- */
 
-/* ---------- Seksjonsfaner ---------- */
+let data: EditionVM | undefined
+let seq = 0
+let poll: number | undefined
+let retry: number | undefined
+let lastSignature = ''
+/** Ekspanderte artikler bevares også ved stille bakgrunnsoppdatering. */
+const expandedIds = new Set<string>()
 
-tabs.forEach((tab) => {
-  tab.addEventListener('click', () => {
-    const next = tab.dataset.view as View
-    if (!(next in headings)) return
-    view = next
-    for (const button of tabs) button.setAttribute('aria-pressed', String(button === tab))
-    storiesEl.dataset.view = view
-    limit = 16
-    render()
-    void load()
-  })
-})
+/* ---------- Byggeklosser ---------- */
 
-/* ---------- Sync-knapp (typografisk, uten ikon) ---------- */
-
-type SyncState = 'idle' | 'updated' | 'busy' | 'error'
-function renderSync(state: SyncState, updated?: number) {
-  sync.dataset.state = state
-  sync.replaceChildren()
-  if (state === 'busy') {
-    sync.append(el('span', 'sync-prefix', 'Oppdaterer …'))
-    sync.title = 'Oppdaterer saker …'
-    sync.setAttribute('aria-label', 'Oppdaterer saker')
-  } else if (state === 'error') {
-    sync.append(el('span', 'sync-prefix', 'Prøv igjen'))
-    sync.title = 'Kunne ikke oppdatere. Trykk for å prøve igjen.'
-    sync.setAttribute('aria-label', 'Kunne ikke oppdatere. Prøv igjen.')
-  } else if (state === 'updated' && updated) {
-    sync.append(
-      el('span', 'sync-prefix', 'Oppdatert'),
-      document.createTextNode(' '),
-      el('time', 'sync-clock', clock(updated)),
-    )
-    const label = 'Oppdatert ' + stamp(updated) + '. Trykk for å hente ferske saker.'
-    sync.title = label
-    sync.setAttribute('aria-label', label)
-  } else {
-    sync.append(el('span', 'sync-prefix', 'Oppdater'))
-    sync.title = 'Hent ferske saker'
-    sync.setAttribute('aria-label', 'Oppdater sakene')
-  }
+function photo(s: StoryVM, eager: boolean): HTMLElement | null {
+  if (!s.image) return null
+  const figure = el('figure', 'photo')
+  const img = document.createElement('img')
+  img.alt = s.imageCaption || s.title
+  img.loading = eager ? 'eager' : 'lazy'
+  img.decoding = 'async'
+  img.referrerPolicy = 'no-referrer'
+  // En ødelagt ekstern bilde-URL skal aldri gi en stygg boks eller feil.
+  img.addEventListener('error', () => figure.remove(), { once: true })
+  img.src = s.image
+  figure.append(img)
+  if (s.imageCaption) figure.append(el('figcaption', '', s.imageCaption))
+  return figure
 }
-renderSync('idle')
-sync.addEventListener('click', () => void load(true))
 
-/* ---------- Artikkel ---------- */
+function argumentsBox(args: StoryVM['args']): HTMLElement | null {
+  if (!args || (!args.for && !args.against)) return null
+  const box = el('aside', 'arguments')
+  box.setAttribute('aria-label', 'Argumenter i saken')
+  box.append(el('h4', 'arg-title', 'Argumenter i saken'))
+  if (args.for) {
+    const row = el('p', 'arg-row')
+    row.append(el('strong', '', 'For:'), ' ' + args.for)
+    box.append(row)
+  }
+  if (args.against) {
+    const row = el('p', 'arg-row')
+    row.append(el('strong', '', 'Mot:'), ' ' + args.against)
+    box.append(row)
+  }
+  return box
+}
 
-function card(s: StoryVM) {
-  const article = el('article')
+function byline(s: StoryVM): HTMLElement | null {
+  const seen = new Set<string>()
+  const sources = s.links.filter((link) => {
+    if (!link.url || seen.has(link.source)) return false
+    seen.add(link.source)
+    return true
+  })
+  if (!sources.length) return null
+
+  const foot = el('footer', 'byline')
+  sources.forEach((link, index) => {
+    if (index > 0) foot.append(el('span', 'byline-sep', '·'))
+    const paywalled = link.paywall || link.feedId === 'adressa'
+    const label = paywalled ? `${link.source} (abonnement)` : link.source
+    const anchor = el('a', 'source', label)
+    anchor.href = link.url
+    anchor.target = '_blank'
+    anchor.rel = 'noopener noreferrer'
+    if (paywalled) anchor.title = 'Kan kreve abonnement'
+    foot.append(anchor)
+  })
+  return foot
+}
+
+interface CardOptions {
+  /** Hovedoppslaget på forsiden. */
+  lead?: boolean
+  /** Vis seksjonsnavn i stikktittelen (forsiden); ellers bare klokkeslett. */
+  showSection?: boolean
+}
+
+function createArticle(s: StoryVM, options: CardOptions = {}): HTMLElement {
+  const isLead = options.lead === true
+  const article = el('article', isLead ? 'lead-story' : 'story')
+  article.dataset.id = s.id
+  if (isLead && s.image) article.classList.add('has-photo')
 
   const meta = el('div', 'meta')
-  const label = el('span', 'section', s.section)
-  label.dataset.section = s.section
+  if (options.showSection) {
+    const kicker = el('span', 'kicker', s.section)
+    kicker.dataset.section = s.section
+    meta.append(kicker)
+  }
   const published = el('time', '', stamp(s.published))
   published.dateTime = new Date(s.published).toISOString()
-  meta.append(label, published)
+  meta.append(published)
+  article.append(meta)
 
-  article.append(meta, el('h3', '', s.title))
+  const heading = el('h3', '', s.title)
+  const figure = photo(s, isLead)
+  const leadParagraph = s.lead ? el('p', 'lead', s.lead) : null
 
-  if (s.lead) article.append(el('p', 'lead', s.lead))
+  if (isLead) {
+    // Hovedoppslag: stort bilde øverst på mobil og i høyre kolonne på
+    // desktop; overskrift + ingress pakkes i én tekstblokk slik at de
+    // alltid henger tett sammen (ingen tom glipe mellom dem).
+    if (figure) article.append(figure)
+    const leadText = el('div', 'lead-text')
+    leadText.append(heading)
+    if (leadParagraph) leadText.append(leadParagraph)
+    article.append(leadText)
+  } else {
+    article.append(heading)
+    if (figure) article.append(figure)
+    if (leadParagraph) article.append(leadParagraph)
+  }
 
-  if (s.paragraphs.length) {
+  const paragraphs = s.paragraphs.filter((text) => text.length > 0)
+  if (paragraphs.length) {
+    const initialCount = isLead ? 6 : 3
     const body = el('div', 'body')
-    for (const paragraph of s.paragraphs) body.append(el('p', '', paragraph))
-    article.append(body)
+    paragraphs.slice(0, initialCount).forEach((text) => body.append(el('p', '', text)))
+
+    let more: HTMLDivElement | null = null
+    let expand: HTMLButtonElement | null = null
+    if (paragraphs.length > initialCount) {
+      more = el('div', 'body-more') as HTMLDivElement
+      more.hidden = true
+      paragraphs.slice(initialCount).forEach((text) => more!.append(el('p', '', text)))
+      body.append(more)
+
+      expand = el('button', 'expand', 'Les hele artikkelen') as HTMLButtonElement
+      expand.type = 'button'
+      expand.setAttribute('aria-expanded', 'false')
+      expand.setAttribute('aria-controls', 'more-' + s.id)
+      more.id = 'more-' + s.id
+
+      const setOpen = (open: boolean) => {
+        if (!more || !expand) return
+        more.hidden = !open
+        expand.setAttribute('aria-expanded', String(open))
+        expand.textContent = open ? 'Vis kortere' : 'Les hele artikkelen'
+        article.classList.toggle('is-open', open)
+        if (open) expandedIds.add(s.id)
+        else expandedIds.delete(s.id)
+      }
+      expand.addEventListener('click', () => setOpen(more!.hidden === true))
+      article.append(body, expand)
+
+      if (expandedIds.has(s.id)) {
+        // Sett åpen-tilstand uten å trigge klikk-logikk dobbelt.
+        more.hidden = false
+        expand.setAttribute('aria-expanded', 'true')
+        expand.textContent = 'Vis kortere'
+        article.classList.add('is-open')
+      }
+    } else {
+      article.append(body)
+    }
   }
 
-  if (s.args) {
-    const box = el('aside', 'arguments')
-    box.setAttribute('aria-label', 'Argumenter i saken')
-    box.append(el('div', 'arg-title', 'Argumenter i saken'))
-    const list = el('div', 'arg-list')
-    if (s.args.for) {
-      const row = el('p', 'arg-row')
-      row.append(el('strong', '', 'For:'), ' ' + s.args.for)
-      list.append(row)
-    }
-    if (s.args.against) {
-      const row = el('p', 'arg-row')
-      row.append(el('strong', '', 'Mot:'), ' ' + s.args.against)
-      list.append(row)
-    }
-    box.append(list)
-    article.append(box)
-  }
+  const args = argumentsBox(s.args)
+  if (args) article.append(args)
 
-  const bottom = el('div', 'bottom')
-  const sources = el('div', 'sources')
-  sources.append(el('span', 'sources-label', 'Kilder:'))
-  s.links.forEach((link, index) => {
-    if (index > 0) sources.append(el('span', 'sep', '·'))
-    const source = el('a', 'source', link.source)
-    source.href = link.url
-    source.target = '_blank'
-    source.rel = 'noopener noreferrer'
-    if (link.paywall || link.feedId === 'adressa') {
-      source.title = 'Les hos ' + link.source + ' · Kan kreve abonnement'
-    }
-    sources.append(source)
-  })
-
-  const primary = s.links[0]
-  const original = el('a', 'original')
-  original.append(
-    document.createTextNode('Les original hos ' + (primary?.source ?? 'kilden') + ' '),
-    el('span', 'arrow', '→'),
-  )
-  original.href = primary?.url || '#'
-  original.target = '_blank'
-  original.rel = 'noopener noreferrer'
-  bottom.append(sources, original)
-  article.append(bottom)
-
-  const payLinks = s.links.filter((link) => link.paywall || link.feedId === 'adressa')
-  if (payLinks.length) {
-    const notes = [
-      ...new Set(
-        payLinks.map(
-          (link) =>
-            link.source + ' · ' + (link.paywall ? 'Abonnement' : 'Kan kreve abonnement'),
-        ),
-      ),
-    ]
-    article.append(el('p', 'note', notes.join('  ·  ')))
-  }
+  const sourceLine = byline(s)
+  if (sourceLine) article.append(sourceLine)
 
   return article
 }
 
+/* ---------- Inndeling i fire papiravis-seksjoner (ingen duplikater) ---------- */
+
+interface Paper {
+  top: StoryVM[]
+  trondheim: StoryVM[]
+  norge: StoryVM[]
+  verden: StoryVM[]
+}
+
+function partition(stories: StoryVM[]): Paper {
+  // API-et leverer sakene i redaksjonell prioriteringsrekkefølge.
+  const top = stories.slice(0, 5)
+  const trondheim: StoryVM[] = []
+  const norge: StoryVM[] = []
+  const verden: StoryVM[] = []
+
+  for (const story of stories.slice(5)) {
+    if (story.local || story.section === 'Trondheim') trondheim.push(story)
+    else if (story.section === 'Norge' || story.section === 'Viktig for deg') norge.push(story)
+    else if (story.section === 'Verden') verden.push(story)
+    else norge.push(story) // Defensivt: ukjent seksjon havner i Norge.
+  }
+
+  return {
+    top,
+    trondheim: trondheim.slice(0, 16),
+    norge: norge.slice(0, 14),
+    verden: verden.slice(0, 14),
+  }
+}
+
 /* ---------- Rendering ---------- */
 
-function currentItems(): StoryVM[] {
-  const all = data?.stories ?? []
-  if (view === 'local') return all.filter((story) => story.local)
-  if (view === 'today') return all.slice(0, 8)
-  return [...all].sort((a, b) => b.published - a.published)
+function fillGrid(name: 'trondheim' | 'norge' | 'verden', stories: StoryVM[]) {
+  const grid = document.querySelector<HTMLElement>(`[data-grid="${name}"]`)
+  if (!grid) return
+  grid.replaceChildren(...stories.map((story) => createArticle(story)))
+
+  const section = grid.closest('section')
+  if (!section) return
+  let empty = section.querySelector<HTMLElement>('.section-empty')
+  if (!stories.length) {
+    if (!empty) {
+      empty = el('p', 'section-empty', 'Ingen saker i denne seksjonen akkurat nå.')
+      section.append(empty)
+    }
+  } else {
+    empty?.remove()
+  }
 }
 
 function render() {
-  const items = currentItems()
-  const visible = items.slice(0, limit)
+  const paper = partition(data?.stories ?? [])
 
-  $('#heading').textContent = headings[view]
-  $('#count').textContent = items.length + (items.length === 1 ? ' sak' : ' saker')
-  storiesEl.dataset.view = view
-
-  const nodes = visible.map((story) => card(story))
-  if (view === 'today' && nodes[0]) nodes[0].classList.add('lead-story')
-  storiesEl.replaceChildren(...nodes)
-
-  if (!items.length) {
-    storiesEl.append(
-      el(
-        'p',
-        'empty',
-        view === 'local'
-          ? 'Ingen lokale saker i denne utgaven akkurat nå. Prøv å oppdatere litt senere.'
-          : 'Ingen saker i utgaven akkurat nå. Prøv å oppdatere litt senere.',
-      ),
-    )
+  const front = $('#sec-topp')
+  front.replaceChildren()
+  if (paper.top.length) {
+    const [lead, ...rest] = paper.top
+    front.append(createArticle(lead, { lead: true, showSection: true }))
+    if (rest.length) {
+      const grid = el('div', 'paper-grid front-grid')
+      grid.append(...rest.map((story) => createArticle(story, { showSection: true })))
+      front.append(grid)
+    }
   }
 
-  moreBtn.hidden = items.length <= limit
+  fillGrid('trondheim', paper.trondheim)
+  fillGrid('norge', paper.norge)
+  fillGrid('verden', paper.verden)
 }
 
-moreBtn.addEventListener('click', () => {
-  limit += 16
-  render()
-})
+function signature(edition: EditionVM): string {
+  return JSON.stringify(
+    edition.stories.map((s) => [
+      s.id,
+      s.title,
+      s.lead,
+      s.paragraphs,
+      s.args,
+      s.image,
+      s.imageCaption,
+      s.links,
+    ]),
+  )
+}
 
-/* ---------- Henting ---------- */
+/* ---------- Henting: /api/news først, deretter statisk edition.json ---------- */
 
 function setNotice(text: string) {
-  notice.textContent = text
+  $('#notice').textContent = text
 }
 
-async function load(force = false) {
+interface FetchResult {
+  json: unknown
+  offline: boolean
+}
+
+async function fetchJson(url: string): Promise<FetchResult> {
+  const response = await fetch(url, { headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url)
+  let json: unknown
+  try {
+    json = await response.json()
+  } catch {
+    throw new Error('Ugyldig JSON fra ' + url)
+  }
+  return { json, offline: response.headers.has('X-Offline') }
+}
+
+function schedulePoll(delay: number) {
+  window.clearTimeout(poll)
+  poll = window.setTimeout(() => void load(), delay)
+}
+function scheduleRetry() {
+  window.clearTimeout(retry)
+  retry = window.setTimeout(() => void load(), 12_000)
+}
+
+async function load() {
   const id = ++seq
   window.clearTimeout(poll)
-  // Kun visning sendes til API-et; alle kilder er alltid med i bakgrunnen.
-  const params = new URLSearchParams({ view })
+  window.clearTimeout(retry)
 
-  if (force) {
-    sync.disabled = true
-    renderSync('busy', data?.updated)
+  // Prøv API-et først (både absolutt og relativ sti for undermappe-hosting),
+  // og fall så tilbake til den statiske utgaven på GitHub Pages.
+  const candidates = ['/api/news', './api/news', './edition.json']
+  let result: FetchResult | undefined
+  for (const url of candidates) {
+    try {
+      result = await fetchJson(url)
+      break
+    } catch {
+      /* Prøv neste kilde. */
+    }
   }
 
-  try {
-    const response = await fetch('/api/' + (force ? 'refresh' : 'news') + '?' + params.toString(), {
-      method: force ? 'POST' : 'GET',
-    })
-    if (!response.ok) throw new Error('HTTP ' + response.status)
-    const json: unknown = await response.json()
-    if (id !== seq) return
+  if (id !== seq) return
 
-    data = normalizeEdition(json)
-    const offline = response.headers.has('X-Offline')
-
-    if (offline) {
-      setNotice('Uten nett. Viser siste lagrede utgave.')
-    } else if (!data.stories.length) {
-      setNotice('Ingen saker akkurat nå. Prøv å oppdatere om litt.')
-    } else {
-      setNotice('')
+  if (!result) {
+    if (!data) {
+      setNotice(
+        'Kunne ikke hente avisen akkurat nå. Sjekk nettforbindelsen — den prøver igjen automatisk.',
+      )
     }
+    scheduleRetry()
+    return
+  }
 
-    renderSync('updated', data.updated)
+  const edition = normalizeEdition(result.json)
+  data = edition
+
+  if (result.offline) {
+    setNotice('Uten nett. Viser siste lagrede utgave.')
+  } else if (!edition.stories.length) {
+    setNotice('Avisen er tom akkurat nå. Prøv igjen litt senere.')
+  } else {
+    setNotice('')
+  }
+
+  const nextSignature = signature(edition)
+  if (nextSignature !== lastSignature) {
+    lastSignature = nextSignature
     render()
+  }
 
-    if (!offline && (data.refreshing || data.ai === 'pending')) {
-      poll = window.setTimeout(() => void load(), 2200)
-    }
-  } catch {
-    if (id !== seq) return
-    setNotice('Fikk ikke kontakt med nyhetstjenesten. Prøv å oppdatere igjen.')
-    renderSync('error')
-  } finally {
-    if (id === seq) sync.disabled = false
+  // Mens AI-sammendrag eller oppdatering pågår, hent ferske data i bakgrunnen.
+  if (!result.offline && (edition.refreshing || edition.ai === 'pending')) {
+    schedulePoll(2400)
   }
 }
 
@@ -474,9 +586,9 @@ setInterval(() => {
 }, 15 * 60_000)
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - (data?.updated ?? 0) > 900_000) {
+  if (!document.hidden) {
     date()
-    void load()
+    if (Date.now() - (data?.updated ?? 0) > 900_000) void load()
   }
 })
 
@@ -484,5 +596,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data === 'ready') void load()
   })
-  void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  // Relativ sti slik at sw.js også registreres under GitHub Pages-undermappe.
+  void navigator.serviceWorker.register('./sw.js').catch(() => {})
 }

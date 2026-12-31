@@ -426,6 +426,150 @@ function isAdressaPlusUrl(url: URL): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Images (enclosure, Media RSS and Atom enclosure links)
+// ---------------------------------------------------------------------------
+
+const IMAGE_URL_PATTERN = /\.(?:jpe?g|png|gif|webp|avif|bmp)(?:$|[?#])/i
+
+function looksLikeImageUrl(url: string): boolean {
+  try {
+    return IMAGE_URL_PATTERN.test(new URL(url).pathname)
+  } catch {
+    return false
+  }
+}
+
+function isImageMime(type: string | undefined): boolean | undefined {
+  if (type === undefined || type.trim() === '') return undefined
+  return type.trim().toLowerCase().startsWith('image/')
+}
+
+function cleanImageCaption(raw: string): string | undefined {
+  const text = toPlainText(raw).replace(/\s+/g, ' ').trim()
+  if (!text) return undefined
+  if (text.length <= 180) return text
+  return text.slice(0, 179).replace(/\s+\S*$/, '').replace(/[,;:–—-]+$/, '') + '…'
+}
+
+/** Direct children whose local tag name matches one of `names` (e.g. media:title). */
+function findMediaChildren(children: OrderedNode[], names: string[]): OrderedNode[] {
+  const wanted = new Set(names.map((name) => name.toLowerCase()))
+  return children.filter((node) => {
+    const tag = tagOf(node)
+    return tag !== undefined && wanted.has(localName(tag).toLowerCase())
+  })
+}
+
+/**
+ * Media RSS nodes by local tag name (e.g. "content" for <media:content>),
+ * including those wrapped in <media:group>. The namespace prefix is ignored.
+ */
+function findMediaNodes(children: OrderedNode[], wanted: string): OrderedNode[] {
+  const found: OrderedNode[] = []
+  for (const node of children) {
+    const tag = tagOf(node)
+    if (tag === undefined) continue
+    const name = localName(tag).toLowerCase()
+    if (name === wanted) found.push(node)
+    else if (name === 'group') found.push(...findMediaNodes(childrenOf(node), wanted))
+  }
+  return found
+}
+
+function mediaCaption(node: OrderedNode): string | undefined {
+  const kids = childrenOf(node)
+  for (const name of ['title', 'description', 'credit']) {
+    for (const child of findMediaChildren(kids, [name])) {
+      const text = cleanImageCaption(htmlLike(childrenOf(child)))
+      if (text) return text
+    }
+  }
+  return undefined
+}
+
+function mediaContentImage(node: OrderedNode): string | undefined {
+  const attrs = attrsOf(node)
+  const raw = attrString(attrs, `${ATTR_PREFIX}url`)
+  if (!raw) return undefined
+  const type = attrString(attrs, `${ATTR_PREFIX}type`)
+  const medium = attrString(attrs, `${ATTR_PREFIX}medium`)?.trim().toLowerCase()
+  const url = toSafeUrl(raw)
+  if (!url) return undefined
+  if (medium && medium !== 'image') return undefined
+  const imageType = isImageMime(type)
+  if (imageType === false) return undefined
+  if (!medium && imageType !== true && !looksLikeImageUrl(url) && !IMAGE_URL_PATTERN.test(raw.trim())) {
+    return undefined
+  }
+  return url
+}
+
+function mediaThumbnailImage(node: OrderedNode): string | undefined {
+  const attrs = attrsOf(node)
+  const raw = attrString(attrs, `${ATTR_PREFIX}url`)
+  return raw ? toSafeUrl(raw) : undefined
+}
+
+function resolveImage(children: OrderedNode[]): { image?: string; imageCaption?: string } {
+  // <media:content> entries and thumbnails, including captions.
+  const mediaEntries: { url: string; caption?: string }[] = []
+  for (const node of findMediaNodes(children, 'content')) {
+    const url = mediaContentImage(node)
+    const caption = mediaCaption(node)
+    if (url) mediaEntries.push({ url, ...(caption ? { caption } : {}) })
+  }
+  const thumbnails = findMediaNodes(children, 'thumbnail')
+    .map(mediaThumbnailImage)
+    .filter((url): url is string => Boolean(url))
+
+  let image: string | undefined
+
+  // 1) RSS <enclosure> with an image MIME type, or an image-looking URL without a type.
+  for (const node of findNodes(children, ['enclosure'])) {
+    const attrs = attrsOf(node)
+    const raw = attrString(attrs, `${ATTR_PREFIX}url`)
+    if (!raw) continue
+    const type = attrString(attrs, `${ATTR_PREFIX}type`)
+    const imageType = isImageMime(type)
+    if (imageType === false) continue
+    const url = toSafeUrl(raw)
+    if (!url) continue
+    if (imageType !== true && !looksLikeImageUrl(url) && !IMAGE_URL_PATTERN.test(raw.trim())) continue
+    image = url
+    break
+  }
+
+  // 2) Atom-style <link rel="enclosure" type="image/...">.
+  if (!image) {
+    for (const link of findNodes(children, ['link'])) {
+      const attrs = attrsOf(link)
+      const rel = attrString(attrs, `${ATTR_PREFIX}rel`)?.trim().toLowerCase()
+      if (rel !== 'enclosure' && rel !== 'image') continue
+      const raw = attrString(attrs, `${ATTR_PREFIX}href`)
+      if (!raw) continue
+      const type = attrString(attrs, `${ATTR_PREFIX}type`)
+      const imageType = isImageMime(type)
+      if (imageType === false) continue
+      const url = toSafeUrl(raw)
+      if (!url) continue
+      if (imageType !== true && !looksLikeImageUrl(url) && !IMAGE_URL_PATTERN.test(raw.trim())) continue
+      image = url
+      break
+    }
+  }
+
+  // 3) <media:content> marked as image, then <media:thumbnail>.
+  if (!image) image = mediaEntries[0]?.url
+  if (!image) image = thumbnails[0]
+  if (!image) return {}
+
+  const caption =
+    mediaEntries.find((entry) => entry.url === image && entry.caption)?.caption ??
+    mediaEntries.find((entry) => entry.caption)?.caption
+  return caption ? { image, imageCaption: caption } : { image }
+}
+
+// ---------------------------------------------------------------------------
 // Item collection
 // ---------------------------------------------------------------------------
 
@@ -453,6 +597,7 @@ function parseItem(item: OrderedNode, feed: Feed): Article | undefined {
     local: feed.local,
     category: resolveCategory(children),
     paywall: isAdressaPlusUrl(parsedUrl) || hasPaywallMarker([item]),
+    ...resolveImage(children),
   }
 }
 

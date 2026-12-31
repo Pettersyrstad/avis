@@ -66,17 +66,61 @@ export function prepare(articles: Article[], _params?: URLSearchParams, now = Da
   return [...front, ...remaining]
 }
 
+type BodyMeta = { paragraphs: string[]; image?: string; imageCaption?: string }
+
+function safeImageUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  try {
+    const url = new URL(raw.trim())
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+type Picture = { image: string; caption?: string; rank: number; index: number }
+
+function pickPicture(
+  items: { article: Article; meta?: BodyMeta; index: number }[],
+): { image?: string; imageCaption?: string } {
+  const pictures: Picture[] = []
+  const add = (raw: string | undefined, caption: string | undefined, open: boolean, fromMeta: boolean, index: number) => {
+    const image = safeImageUrl(raw)
+    if (!image) return
+    // Prefer high-resolution og:image from open sources, then their RSS image,
+    // and only use the Adresseavisen RSS image when nothing else exists.
+    const rank = (open ? 0 : 2) + (fromMeta ? 0 : 1)
+    const text = caption?.replace(/\s+/g, ' ').trim()
+    pictures.push({ image, ...(text ? { caption: text.slice(0, 200) } : {}), rank, index })
+  }
+  for (const { article, meta, index } of items) {
+    const open = article.feedId !== 'adressa' && !article.paywall
+    if (meta?.image) add(meta.image, meta.imageCaption ?? article.imageCaption, open, true, index)
+    if (article.image) add(article.image, article.imageCaption ?? meta?.imageCaption, open, false, index)
+  }
+  if (!pictures.length) return {}
+  pictures.sort((a, b) => a.rank - b.rank || a.index - b.index)
+  const best = pictures[0]
+  const caption = best.caption ?? pictures.find((picture) => picture.caption)?.caption
+  return { image: best.image, ...(caption ? { imageCaption: caption } : {}) }
+}
+
 export function story(
   group: Group & { published: number },
   ai: ReturnType<typeof summarizer>,
   bodyLookup?: (article: Article) => string[] | undefined,
+  bodyMetaLookup?: (article: Article) => BodyMeta | undefined,
 ): Story {
   const { id, articles, published } = group
   const summary = ai.lookup(group)
-  const enriched = articles.map((article) => {
-    const fetched = bodyLookup?.(article)
-    return { ...article, body: fetched?.length ? fetched : (article.body ?? fetched) }
+  const pairs = articles.map((article, index) => {
+    const meta = bodyMetaLookup?.(article)
+    const fetched = meta?.paragraphs?.length ? meta.paragraphs : bodyLookup?.(article)
+    const enriched = { ...article, body: fetched?.length ? fetched : (article.body ?? fetched) }
+    return { article: enriched, meta, index }
   })
+  const enriched = pairs.map((pair) => pair.article)
+  const picture = pickPicture(pairs)
   const links: Story['links'] = []
   for (const { source, url, paywall, feedId } of articles) {
     if (!links.some((link) => link.source === source)) links.push({ source, url, paywall, feedId })
@@ -88,5 +132,6 @@ export function story(
     links,
     local: articles.some(inTrondheim),
     ai: !!summary,
+    ...picture,
   }
 }

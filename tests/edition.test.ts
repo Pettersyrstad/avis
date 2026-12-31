@@ -171,6 +171,121 @@ it('bruker brødtekst som allerede ligger på artikkelen når bodyLookup ikke gi
   const storyWithEmptyLookup = story(groups[0], summarizer(), () => undefined)
   expect(storyWithEmptyLookup.paragraphs.join(' ')).toContain('400 elever')
 })
+it('legger på og:image og bildetekst fra artikkelhentingen på Story', () => {
+  const withRssImage: Article = {
+    ...article,
+    url: 'https://nrk.no/bilde',
+    image: 'https://cdn.nrk.no/rss.jpg',
+    imageCaption: 'Bildetekst fra RSS.',
+  }
+  const groups = prepare([withRssImage], params)
+  const fromMeta = story(groups[0], summarizer(), undefined, () => ({
+    paragraphs: ['Skolen ligger i Midtbyen og har plass til 400 elever fra høsten av.'],
+    image: 'https://cdn.nrk.no/og.jpg?width=1200',
+    imageCaption: 'Det nye bygget sett fra gaten.',
+  }))
+  expect(fromMeta.image).toBe('https://cdn.nrk.no/og.jpg?width=1200')
+  expect(fromMeta.imageCaption).toBe('Det nye bygget sett fra gaten.')
+  expect(fromMeta.paragraphs.join(' ')).toContain('400 elever')
+
+  const fromRss = story(groups[0], summarizer(), undefined, () => ({ paragraphs: [] }))
+  expect(fromRss.image).toBe('https://cdn.nrk.no/rss.jpg')
+  expect(fromRss.imageCaption).toBe('Bildetekst fra RSS.')
+})
+
+it('foretrekker åpent bilde fra og:image foran Adresseavisens RSS-bilde', () => {
+  const adressa: Article = {
+    ...article,
+    title: 'Biblioteket åpner igjen i Midtbyen',
+    description: 'Det nye biblioteket ligger i Midtbyen i Trondheim og åpner mandag.',
+    feedId: 'adressa',
+    source: 'Adresseavisen',
+    local: true,
+    url: 'https://adressa.no/bilde',
+    image: 'https://cdn.adressa.no/rss.jpg',
+    imageCaption: 'Adresseavisens bilde.',
+  }
+  const nrk: Article = {
+    ...article,
+    title: 'Biblioteket åpner igjen i Midtbyen',
+    description: 'Det nye biblioteket ligger i Midtbyen i Trondheim og åpner mandag.',
+    feedId: 'topp',
+    source: 'NRK',
+    local: false,
+    url: 'https://nrk.no/bilde-2',
+    image: 'https://cdn.nrk.no/rss.jpg',
+  }
+  const groups = prepare([adressa, nrk], params)
+  expect(groups).toHaveLength(1)
+  const fromRss = story(groups[0], summarizer())
+  expect(fromRss.image).toBe('https://cdn.nrk.no/rss.jpg')
+  const fromMeta = story(groups[0], summarizer(), undefined, (a) =>
+    a.feedId === 'adressa'
+      ? { paragraphs: [], image: 'https://cdn.adressa.no/og.jpg' }
+      : { paragraphs: [], image: 'https://cdn.nrk.no/og.jpg', imageCaption: 'Åpent og:image.' },
+  )
+  expect(fromMeta.image).toBe('https://cdn.nrk.no/og.jpg')
+  expect(fromMeta.imageCaption).toBe('Åpent og:image.')
+})
+
+it('ignorerer utrygge bildeadresser og bruker bildetekst fra en annen kilde når hovedbildet mangler', () => {
+  const withImage: Article = {
+    ...article,
+    url: 'https://nrk.no/utrygg',
+    image: 'javascript:alert(1)',
+  }
+  const groups = prepare([withImage], params)
+  const unsafe = story(groups[0], summarizer(), undefined, () => ({
+    paragraphs: [],
+    image: 'data:image/png;base64,AAAA',
+  }))
+  expect(unsafe.image).toBeUndefined()
+  expect(unsafe.imageCaption).toBeUndefined()
+
+  const withCaption: Article = { ...article, url: 'https://nrk.no/kap', imageCaption: 'Bildetekst uten bilde.' }
+  const captionOnly = story(prepare([withCaption], params)[0], summarizer())
+  expect(captionOnly.image).toBeUndefined()
+  expect(captionOnly.imageCaption).toBeUndefined()
+})
+
+it('gir en rik og balansert utgave med Trondheim, Norge og Verden', () => {
+  const items: Article[] = [
+    {
+      ...article,
+      title: 'Ny skole åpner på Byåsen',
+      description: 'Skolen ligger på Byåsen i Trondheim og åpner for elevene mandag morgen.',
+      local: true,
+      feedId: 'trondelag',
+      source: 'NRK Trøndelag',
+      url: 'https://nrk.no/trondheim',
+      published: now - 60_000,
+    },
+    {
+      ...article,
+      title: 'Regjeringen foreslår nye regler for skolene',
+      description: 'Regjeringen legger frem et forslag om nye regler for skolene i Norge.',
+      url: 'https://nrk.no/norge',
+      published: now - 120_000,
+    },
+    {
+      ...article,
+      title: 'Tyfonen rammer Japan',
+      description: 'Myndighetene i Japan evakuerer innbyggere etter tyfonen.',
+      url: 'https://nrk.no/verden',
+      published: now - 180_000,
+    },
+  ]
+  const stories = prepare(items, params, now).map((group) => story(group, summarizer()))
+  expect(stories).toHaveLength(3)
+  expect(new Set(stories.map((s) => s.section))).toEqual(new Set(['Trondheim', 'Norge', 'Verden']))
+  for (const s of stories) {
+    expect(s.title.length).toBeGreaterThan(0)
+    expect(s.lead.length).toBeGreaterThan(0)
+    expect(s.paragraphs.length).toBeGreaterThanOrEqual(1)
+    expect(s.links.length).toBe(1)
+  }
+})
+
 it('foretrekker AI-sammendrag når det finnes', () => {
   const summary = {
     title: 'Ny skole åpner',

@@ -1,10 +1,22 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { feeds, feedStore, ttl } from '../src/server/feeds'
-import { complete, summarizer, storyKey } from '../src/server/ai'
+import { aiSettings, complete, detectProvider, summarizer, storyKey } from '../src/server/ai'
 import type { Feed, Summary } from '../src/core/types'
+
+beforeEach(() => {
+  // Testene skal ikke avhenge av API-nøkler som måtte ligge i utviklerens miljø.
+  vi.stubEnv('GEMINI_API_KEY', '')
+  vi.stubEnv('GOOGLE_API_KEY', '')
+  vi.stubEnv('DEEPSEEK_API_KEY', '')
+  vi.stubEnv('GEMINI_MODEL', '')
+  vi.stubEnv('DEEPSEEK_MODEL', '')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const dir = () => mkdtempSync(join(tmpdir(), 'rolig-avis-'))
 const first = feeds.slice(0, 2)
@@ -26,6 +38,15 @@ const create = () => {
   const open = () => feedStore(path, load, first, () => time)
   return { load, store: open(), open, path, advance: (n: number) => (time += n) }
 }
+it('har alle åtte RSS-kildene, inkludert NRK Norge og NRK Urix', () => {
+  expect(feeds).toHaveLength(8)
+  expect(feeds.map((f) => f.id)).toEqual(['nrk', 'topp', 'norge', 'urix', 'vg', 'tv2', 'trondelag', 'adressa'])
+  expect(feeds.find((f) => f.id === 'norge')?.url).toBe('https://www.nrk.no/norge/toppsaker.rss')
+  expect(feeds.find((f) => f.id === 'urix')?.url).toBe('https://www.nrk.no/urix/toppsaker.rss')
+  expect(feeds.filter((f) => f.local).map((f) => f.id)).toEqual(['trondelag', 'adressa'])
+  expect(feeds.every((f) => /^https:\/\//.test(f.url))).toBe(true)
+  expect(new Set(feeds.map((f) => f.id)).size).toBe(feeds.length)
+})
 it('leser to kilder parallelt', async () => {
   const { store } = create()
   await store.refresh()
@@ -181,14 +202,25 @@ it('husker en ny kilde etter at den første forsvinner fra RSS', async () => {
   expect(next.lookup(later)).toEqual(summary)
   expect(call).toHaveBeenCalledOnce()
 })
-it('sender med inntil fire brødtekstavsnitt og maks 1400 tegn til modellen', async () => {
+it('sender med inntil 16 brødtekstavsnitt og maks 4500 tegn til modellen', async () => {
   const long = 'Dette er et langt brødtekstavsnitt som beskriver saken i detalj. '.repeat(30)
+  const body = [
+    'Første avsnitt om broen.',
+    'Andre avsnitt om broen.',
+    'Tredje avsnitt.',
+    'Fjerde avsnitt.',
+    'Femte avsnitt.',
+    ...Array.from({ length: 10 }, (_, i) => `Avsnitt nummer ${i + 6} om broen og trafikken.`),
+    'Sekstende avsnitt.',
+    long,
+  ]
   const withBody = {
     id: 'a',
     articles: [
       {
         ...item(first[0]),
-        body: ['Første avsnitt om broen.', 'Andre avsnitt om broen.', 'Tredje avsnitt.', 'Fjerde avsnitt.', 'Femte avsnitt.', long],
+        description: 'Ingress om broen. '.repeat(80),
+        body,
       },
     ],
   }
@@ -200,17 +232,44 @@ it('sender med inntil fire brødtekstavsnitt og maks 1400 tegn til modellen', as
   await complete([withBody], 'test', request)
   const payload = JSON.parse(request.mock.calls[0][1].body)
   const sources = JSON.parse(payload.messages[1].content)
-  expect(sources[0].sources[0].body).toContain('Første avsnitt om broen.')
-  expect(sources[0].sources[0].body).toContain('Fjerde avsnitt.')
-  expect(sources[0].sources[0].body).not.toContain('Femte avsnitt.')
-  expect(sources[0].sources[0].body.length).toBeLessThanOrEqual(1400)
+  const sentBody: string = sources[0].sources[0].body
+  expect(sentBody).toContain('Første avsnitt om broen.')
+  expect(sentBody).toContain('Sekstende avsnitt.')
+  expect(sentBody.length).toBeLessThanOrEqual(4500)
+  expect(sources[0].sources[0].ingress.length).toBeLessThanOrEqual(850)
+})
+it('sender inntil fire kilder per sak til modellen', async () => {
+  const many = {
+    id: 'a',
+    articles: Array.from({ length: 6 }, (_, i) => ({
+      ...item(first[0]),
+      title: `Bro åpnet ${i}`,
+      url: `https://nrk.no/bro-${i}`,
+      description: `Kilde nummer ${i} om broen.`,
+    })),
+  }
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify({ stories: [{ id: 'a', ...summary }] }) } }],
+    }),
+  )
+  await complete([many], 'test', request)
+  const payload = JSON.parse(request.mock.calls[0][1].body)
+  const sources = JSON.parse(payload.messages[1].content)
+  expect(sources[0].sources).toHaveLength(4)
+  expect(sources[0].sources.map((s: { title: string }) => s.title)).toEqual([
+    'Bro åpnet 0',
+    'Bro åpnet 1',
+    'Bro åpnet 2',
+    'Bro åpnet 3',
+  ])
 })
 it('tar vare på arguments fra modellen i hurtiglageret', async () => {
   const withArgs: Summary = {
     ...summary,
     arguments: {
-      for: 'Broen gjør hverdagen enklere for innbyggerne.',
-      against: 'Broen ble dyrere enn planlagt for kommunen.',
+      for: 'Broen gjør hverdagen enklere for innbyggerne og gir kortere reisevei til jobb og skole.',
+      against: 'Broen ble dyrere enn planlagt for kommunen og kostet over 200 millioner kroner mer enn budsjettert.',
     },
   }
   const request = vi.fn().mockResolvedValue(
@@ -232,4 +291,110 @@ it('sender tom body når artikkelen mangler brødtekst', async () => {
   const payload = JSON.parse(request.mock.calls[0][1].body)
   const sources = JSON.parse(payload.messages[1].content)
   expect(sources[0].sources[0].body).toBe('')
+})
+
+// ---------------------------------------------------------------------------
+// Google Gemini API
+// ---------------------------------------------------------------------------
+
+const geminiResponse = (content: unknown) =>
+  Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(content) }] } }] })
+
+it('velger Gemini først når GEMINI_API_KEY eller GOOGLE_API_KEY er satt', () => {
+  expect(aiSettings({ GEMINI_API_KEY: 'g-key' })).toEqual({ key: 'g-key', provider: 'gemini' })
+  expect(aiSettings({ GOOGLE_API_KEY: ' google-key ' })).toEqual({ key: 'google-key', provider: 'gemini' })
+  expect(aiSettings({ GEMINI_API_KEY: 'g', GOOGLE_API_KEY: 'g2', DEEPSEEK_API_KEY: 'd' })).toEqual({
+    key: 'g',
+    provider: 'gemini',
+  })
+  expect(aiSettings({ GEMINI_API_KEY: '   ', DEEPSEEK_API_KEY: 'd' })).toEqual({ key: 'd', provider: 'deepseek' })
+  expect(aiSettings({ DEEPSEEK_API_KEY: 'd' })).toEqual({ key: 'd', provider: 'deepseek' })
+  expect(aiSettings({})).toEqual({ key: '', provider: 'deepseek' })
+})
+
+it('kaller Google Gemini API med gemini-2.5-flash, systeminstruks og JSON-modus', async () => {
+  const request = vi.fn().mockResolvedValue(geminiResponse({ stories: [{ id: 'a', ...summary }] }))
+  vi.stubEnv('GEMINI_API_KEY', 'gem-key')
+  vi.stubEnv('GEMINI_MODEL', '')
+  try {
+    expect(detectProvider()).toBe('gemini')
+    const result = await complete([group], 'gem-key', request)
+    expect(result.get('a')).toEqual(summary)
+    expect(request).toHaveBeenCalledOnce()
+    const [url, init] = request.mock.calls[0]
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=gem-key',
+    )
+    expect(init.method).toBe('POST')
+    expect(init.headers['Content-Type']).toBe('application/json')
+    const payload = JSON.parse(init.body)
+    expect(payload.systemInstruction.parts[0].text).toContain('norsk avisredaktør')
+    expect(payload.contents[0].role).toBe('user')
+    expect(payload.generationConfig).toEqual({ temperature: 0, responseMimeType: 'application/json' })
+    const sources = JSON.parse(payload.contents[0].parts[0].text)
+    expect(sources[0].id).toBe('a')
+    expect(sources[0].sources[0].title).toBe('Ny bro åpnet')
+    expect(sources[0].sources[0].body).toBe('')
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('bruker GOOGLE_API_KEY og respekterer GEMINI_MODEL', async () => {
+  const request = vi.fn().mockResolvedValue(geminiResponse({ stories: [{ id: 'a', ...summary }] }))
+  vi.stubEnv('GEMINI_API_KEY', '')
+  vi.stubEnv('GOOGLE_API_KEY', 'google-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', '')
+  vi.stubEnv('GEMINI_MODEL', 'gemini-2.5-flash-lite')
+  try {
+    expect(aiSettings()).toEqual({ key: 'google-key', provider: 'gemini' })
+    expect(detectProvider()).toBe('gemini')
+    const result = await complete([group], 'google-key', request)
+    expect(result.get('a')).toEqual(summary)
+    expect(request.mock.calls[0][0]).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=google-key',
+    )
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('Gemini returnerer tomt Map for ugyldig eller tomt modelsvar', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ text: 'ikke json' }] } }] }))
+    .mockResolvedValueOnce(Response.json({ candidates: [] }))
+  expect((await complete([group], 'gem-key', request, 'gemini')).size).toBe(0)
+  expect((await complete([group], 'gem-key', request, 'gemini')).size).toBe(0)
+})
+
+it('Gemini-kall lagrer svaret i hurtiglageret', async () => {
+  const request = vi.fn().mockResolvedValue(geminiResponse({ stories: [{ id: 'a', ...summary }] }))
+  const ai = summarizer('gem-key', dir(), (groups, key) => complete(groups, key, request, 'gemini'))
+  await ai.schedule([group])
+  expect(ai.lookup(group)).toEqual(summary)
+  expect(ai.status).toBe('active')
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it('frigjør reservasjonen når Gemini avviser nøkkelen', async () => {
+  const path = dir()
+  const rejected = vi.fn().mockResolvedValue(new Response('API key not valid', { status: 400 }))
+  const ai = summarizer('gem-key', path, (groups, key) => complete(groups, key, rejected, 'gemini'))
+  await ai.schedule([group])
+  expect(ai.status).toBe('error')
+  expect(ai.lookup(group)).toBeUndefined()
+  const call = run()
+  await summarizer('gem-key', path, call).schedule([group])
+  expect(call).toHaveBeenCalledOnce()
+})
+
+it('beholder reservasjonen når Gemini feiler med serverfeil', async () => {
+  const request = vi.fn().mockResolvedValue(new Response('Internal error', { status: 500 }))
+  const path = dir()
+  const ai = summarizer('gem-key', path, (groups, key) => complete(groups, key, request, 'gemini'))
+  await ai.schedule([group])
+  await ai.schedule([group])
+  expect(ai.status).toBe('error')
+  expect(request).toHaveBeenCalledOnce()
 })

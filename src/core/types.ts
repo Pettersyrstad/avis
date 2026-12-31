@@ -15,6 +15,8 @@ export interface Article {
   category: string
   paywall: boolean
   body?: string[]
+  image?: string
+  imageCaption?: string
 }
 export const sections = ['Viktig for deg', 'Norge', 'Trondheim', 'Verden'] as const
 export type Section = (typeof sections)[number]
@@ -35,6 +37,8 @@ export interface Story extends Summary {
   links: Pick<Article, 'source' | 'url' | 'paywall' | 'feedId'>[]
   local: boolean
   ai: boolean
+  image?: string
+  imageCaption?: string
 }
 export interface Edition {
   stories: Story[]

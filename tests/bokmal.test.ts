@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { toBokmal } from '../src/core/bokmal'
 import { extractArguments } from '../src/core/neutralizer'
-import { bodyStore, extractArticleParagraphs } from '../src/server/articleText'
+import { bodyStore, extractArticleMeta, extractArticleParagraphs } from '../src/server/articleText'
 import type { Article } from '../src/core/types'
 
 const lagSak = (overrides: Partial<Article> = {}): Article => ({
@@ -157,6 +157,11 @@ describe('toBokmal – ordliste', () => {
     ['strøsanden', 'strøsanden'],
     ['stadene', 'stedene'],
     ['mellom', 'mellom'],
+    ['varsame', 'varsomme'],
+    ['varsam', 'varsom'],
+    ['fyrverkeriseljarar', 'fyrverkeriselgere'],
+    ['seljarane', 'selgerne'],
+    ['feiringa', 'feiringen'],
   ])('oversetter %s til %s', (fra, til) => {
     expect(toBokmal(fra)).toBe(til)
     expect(toBokmal(fra.toLocaleUpperCase('nb'))).toBe(til.toLocaleUpperCase('nb'))
@@ -280,17 +285,83 @@ describe('extractArticleParagraphs', () => {
     expect(extractArticleParagraphs(html)).toEqual([p2])
   })
 
-  it('fjerner duplikater og returnerer maksimalt seks avsnitt', () => {
-    const many = Array.from({ length: 8 }, (_, i) => `<p>Avsnitt nummer ${i} handler om kommunens nye bibliotek og åpningstidene for publikum denne uken.</p>`)
+  it('fjerner duplikater i en lang artikkel og returnerer maksimalt 16 avsnitt', () => {
+    const many = Array.from({ length: 20 }, (_, i) => `<p>Avsnitt nummer ${i} handler om kommunens nye bibliotek og åpningstidene for publikum denne uken.</p>`)
     const html = `<article>${many.join('')}<p>${many[0].slice(3, -4)}</p></article>`
     const result = extractArticleParagraphs(html)
-    expect(result).toHaveLength(6)
-    expect(new Set(result.map((p) => p.toLowerCase())).size).toBe(6)
+    expect(result).toHaveLength(16)
+    expect(new Set(result.map((p) => p.toLowerCase())).size).toBe(16)
+    expect(result[0]).toContain('Avsnitt nummer 0')
+    expect(result[15]).toContain('Avsnitt nummer 15')
+  })
+
+  it('beholder alle avsnitt i en artikkel med inntil 16 avsnitt', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `<p>Avsnitt nummer ${i} handler om kommunens nye bibliotek og åpningstidene for publikum denne uken.</p>`)
+    const result = extractArticleParagraphs(`<article>${many.join('')}</article>`)
+    expect(result).toHaveLength(12)
   })
 
   it('håndterer tom og ugydlig html', () => {
     expect(extractArticleParagraphs('')).toEqual([])
     expect(extractArticleParagraphs('<div>Ingen avsnitt her</div>')).toEqual([])
+  })
+})
+
+describe('extractArticleMeta', () => {
+  it('foretrekker og:image og figcaption, og dekoder entiteter i URL-en', () => {
+    const html = `<html><head>
+      <meta property="og:image" content="https://cdn.test.no/og.jpg?a=1&amp;b=2">
+      <meta property="og:image:alt" content="Alternativ tekst">
+      <meta name="twitter:image" content="https://cdn.test.no/twitter.jpg">
+    </head><body><figure><img src="x.jpg"><figcaption>Foto: Kari Nordmann / NTB. Kommunen åpner nytt bibliotek mandag.</figcaption></figure></body></html>`
+    expect(extractArticleMeta(html)).toMatchObject({
+      image: 'https://cdn.test.no/og.jpg?a=1&b=2',
+      imageCaption: 'Kommunen åpner nytt bibliotek mandag.',
+    })
+  })
+
+  it('fjerner fotokreditt både først og sist i figcaption', () => {
+    const leading = `<figure><figcaption>Foto: Ola Nordmann / NTB. Det nye biblioteket sett fra gaten.</figcaption></figure>`
+    expect(extractArticleMeta(leading).imageCaption).toBe('Det nye biblioteket sett fra gaten.')
+    const trailing = `<figure><figcaption>Det nye biblioteket sett fra gaten. Foto: Ola Nordmann / NTB.</figcaption></figure>`
+    expect(extractArticleMeta(trailing).imageCaption).toBe('Det nye biblioteket sett fra gaten.')
+    const onlyCredit = `<figure><figcaption>Foto: Ola Nordmann / NTB</figcaption></figure>`
+    expect(extractArticleMeta(onlyCredit).imageCaption).toBeUndefined()
+  })
+
+  it('faller tilbake til twitter:image og og:image:alt', () => {
+    const html = `<html><head>
+      <meta name="twitter:image:src" content="https://cdn.test.no/tw.jpg">
+      <meta property="og:image:alt" content="Et bilde av den nye broen i Trondheim.">
+    </head><body></body></html>`
+    expect(extractArticleMeta(html)).toMatchObject({
+      image: 'https://cdn.test.no/tw.jpg',
+      imageCaption: 'Et bilde av den nye broen i Trondheim.',
+    })
+  })
+
+  it('avviser utrygge bildeadresser og tomme verdier', () => {
+    const html = `<html><head>
+      <meta property="og:image" content="javascript:alert(1)">
+      <meta name="twitter:image" content="/relativ/bilde.jpg">
+      <meta property="og:image" content="http://cdn.test.no/utrygg.jpg">
+      <meta property="og:image" content="   ">
+      <meta property="og:image" content="data:image/png;base64,AAAA">
+    </head></html>`
+    expect(extractArticleMeta(html).image).toBeUndefined()
+    expect(extractArticleMeta('<p>Ingen bilde her.</p>').image).toBeUndefined()
+    expect(extractArticleMeta('')).toEqual({ paragraphs: [] })
+  })
+
+  it('tåler enkeltanførsel, name-attributt og > inni content', () => {
+    const html = `<html><head>
+      <meta content='https://cdn.test.no/bilde.webp' property='og:image'>
+      <meta name="og:image:alt" content="5 > 3: bildet viser den nye broen over elven.">
+    </head></html>`
+    expect(extractArticleMeta(html)).toMatchObject({
+      image: 'https://cdn.test.no/bilde.webp',
+      imageCaption: '5 > 3: bildet viser den nye broen over elven.',
+    })
   })
 })
 
@@ -346,17 +417,17 @@ describe('bodyStore', () => {
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
-  it('henter maksimalt 16 artikler per runde', async () => {
+  it('henter maksimalt 40 artikler per runde', async () => {
     const fetcher = vi.fn(async () => new Response(html))
     const store = bodyStore(dir(), fetcher)
-    const items = Array.from({ length: 20 }, (_, i) => lagSak({ url: 'https://nrk.no/' + i }))
+    const items = Array.from({ length: 45 }, (_, i) => lagSak({ url: 'https://nrk.no/' + i }))
     await store.schedule(items)
-    expect(fetcher).toHaveBeenCalledTimes(16)
+    expect(fetcher).toHaveBeenCalledTimes(40)
     await store.schedule(items)
-    expect(fetcher).toHaveBeenCalledTimes(20)
+    expect(fetcher).toHaveBeenCalledTimes(45)
   })
 
-  it('har maksimalt fire samtidige forespørsler', async () => {
+  it('har maksimalt seks samtidige forespørsler', async () => {
     let active = 0
     let peak = 0
     const fetcher = vi.fn(async () => {
@@ -367,11 +438,38 @@ describe('bodyStore', () => {
       return new Response(html)
     })
     const store = bodyStore(dir(), fetcher)
-    const items = Array.from({ length: 12 }, (_, i) => lagSak({ url: 'https://nrk.no/samtidig-' + i }))
+    const items = Array.from({ length: 18 }, (_, i) => lagSak({ url: 'https://nrk.no/samtidig-' + i }))
     await store.schedule(items)
-    expect(fetcher).toHaveBeenCalledTimes(12)
-    expect(peak).toBeLessThanOrEqual(4)
+    expect(fetcher).toHaveBeenCalledTimes(18)
+    expect(peak).toBeLessThanOrEqual(6)
     expect(peak).toBeGreaterThan(1)
+  })
+
+  it('lagrer og returnerer og:image og figcaption sammen med brødteksten', async () => {
+    const first =
+      'Kommunen åpner det nye biblioteket for publikum mandag morgen etter to års bygging i sentrum.'
+    const second =
+      'Biblioteket har egne rom for barn og unge, og tilbudet er gratis for alle innbyggere i kommunen.'
+    const page = `<!doctype html><html><head>
+      <meta property="og:image" content="https://cdn.nrk.no/bilde/bibliotek.jpg?width=1200&amp;quality=80">
+      <meta property="og:image:alt" content="Det nye biblioteket utenfra.">
+    </head><body><article>
+      <figcaption>Foto: Ola Nordmann / NTB. Det nye biblioteket sett fra gaten i Trondheim.</figcaption>
+      <p>${first}</p><p>${second}</p>
+    </article></body></html>`
+    const fetcher = vi.fn(async () => new Response(page))
+    const store = bodyStore(dir(), fetcher)
+    const a = lagSak({ url: 'https://nrk.no/bilde-sak' })
+    await store.schedule([a])
+    expect(store.lookup(a)).toEqual([first, second])
+    expect(store.lookupMeta(a)).toEqual({
+      paragraphs: [first, second],
+      image: 'https://cdn.nrk.no/bilde/bibliotek.jpg?width=1200&quality=80',
+      imageCaption: 'Det nye biblioteket sett fra gaten i Trondheim.',
+    })
+    // Bildet ligger også i hurtiglageret, så en ny runde henter ikke siden på nytt.
+    await store.schedule([a])
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('avbryter artikler som tar for lang tid', async () => {
@@ -391,43 +489,67 @@ describe('bodyStore', () => {
 })
 
 describe('extractArguments', () => {
-  it('finner argumenter fra en kontrastsetning med mens', () => {
+  const utbyggingBody = [
+    'Tilhengerne peker på at kommunen mangler 400 boliger og at befolkningen vokser raskt.',
+    'Kritikerne advarer mot at utbyggingen koster over 800 millioner kroner og ødelegger et grøntområde.',
+  ]
+
+  it('finner detaljerte argumenter fra en kontrastsetning med mens', () => {
     const a = lagSak({
       title: 'Debatt om utbygging',
       description:
         'Mens tilhengerne mener utbyggingen er nødvendig, mener andre at den er for dyr.',
+      body: utbyggingBody,
     })
     const args = extractArguments([a])
     expect(args).toBeDefined()
     expect(args!.for.toLowerCase()).toContain('nødvendig')
+    expect(args!.for).toContain('400 boliger')
     expect(args!.against.toLowerCase()).toContain('dyr')
-    expect(args!.for.length).toBeGreaterThanOrEqual(20)
-    expect(args!.against.length).toBeGreaterThanOrEqual(20)
-    expect(args!.for.length).toBeLessThanOrEqual(220)
-    expect(args!.against.length).toBeLessThanOrEqual(220)
+    expect(args!.against).toContain('800 millioner')
+    for (const text of [args!.for, args!.against]) {
+      expect(text.length).toBeGreaterThanOrEqual(55)
+      expect(text.length).toBeLessThanOrEqual(380)
+    }
   })
 
   it('finner argumenter fra noen ønsker – mens andre mener', () => {
     const a = lagSak({
-      title: 'Ny bro',
+      title: 'Debatt om utbygging',
       description: 'Noen ønsker å bygge ut, mens andre mener det er for dyrt.',
+      body: [
+        'Tilhengerne støtter utbyggingen og mener den er nødvendig for å skaffe 500 nye boliger.',
+        'Kritikerne advarer mot kostnadene og mener utbyggingen blir over en milliard kroner dyrere.',
+      ],
     })
     const args = extractArguments([a])
     expect(args).toBeDefined()
     expect(args!.for).toContain('Noen ønsker')
+    expect(args!.for).toContain('500 nye boliger')
     expect(args!.against).toContain('Andre mener')
+    expect(args!.against).toContain('milliard kroner')
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
   })
 
   it('finner argumenter fra på den ene siden – på den andre siden', () => {
     const a = lagSak({
-      title: 'Debatt',
+      title: 'Debatt om utbygging',
       description:
         'På den ene siden mener tilhengerne at utbyggingen er nødvendig for byen, på den andre siden mener kritikerne at den er for dyr.',
+      body: [
+        'Tilhengerne viser til at byen mangler 400 boliger og at utbyggingen kan gi flere arbeidsplasser.',
+        'Kritikerne advarer mot at utbyggingen koster over 800 millioner kroner og ødelegger et viktig grøntområde.',
+      ],
     })
     const args = extractArguments([a])
     expect(args).toBeDefined()
     expect(args!.for.toLowerCase()).toContain('nødvendig')
     expect(args!.against.toLowerCase()).toContain('kritikerne')
+    expect(args!.for).toContain('400 boliger')
+    expect(args!.against).toContain('800 millioner')
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
   })
 
   it('kombinerer én tydelig for-setning og én tydelig mot-setning', () => {
@@ -501,12 +623,21 @@ describe('extractArguments', () => {
     expect(extractArguments([a])).toBeUndefined()
   })
 
-  it('avviser argumenter over 220 tegn', () => {
+  it('avviser argumenter over 380 tegn', () => {
     const longFor =
-      'Tilhengerne støtter forslaget og mener det er nødvendig for byen ' + 'fordi '.repeat(45) + 'det hjelper.'
+      'Tilhengerne støtter forslaget og mener det er nødvendig for byen ' + 'fordi '.repeat(60) + 'det hjelper.'
     const a = lagSak({
       title: 'Forslag om utbygging',
       description: longFor + ' Kritikerne advarer mot kostnadene og mener prosjektet er for dyrt.',
+    })
+    expect(extractArguments([a])).toBeUndefined()
+  })
+
+  it('avviser korte, innholdsløse argumenter uten begrunnelse', () => {
+    const a = lagSak({
+      title: 'Debatt om utbygging',
+      description:
+        'Mens tilhengerne mener utbyggingen er nødvendig, mener andre at den er for dyr.',
     })
     expect(extractArguments([a])).toBeUndefined()
   })
@@ -516,12 +647,20 @@ describe('extractArguments', () => {
       title: 'Debatt om utbygging',
       description:
         'Mens tilhengarane meiner utbygginga er nødvendig, meiner andre at ho er for dyr.',
+      body: [
+        'Tilhengarane peikar på at kommunen manglar 400 bustadar og at utbygginga kan gje fleire arbeidsplassar.',
+        'Kritikarane advarer mot at utbygginga kostar over 800 millionar kroner og øydelegg eit viktig grøntområde.',
+      ],
     })
     const args = extractArguments([a])
     expect(args).toBeDefined()
     expect(args!.for).not.toMatch(/meiner|tilhengarane|utbygginga/)
     expect(args!.against).not.toMatch(/\bho\b|meiner/)
     expect(args!.for).toContain('Tilhengerne')
+    expect(args!.for).toContain('400 boliger')
+    expect(args!.against).toContain('800 millioner')
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
   })
 
   it('finner for- og mot-argumenter i fyrverkeridebatten på bokmål selv når brødteksten inneholder ordet være', () => {
@@ -533,8 +672,77 @@ describe('extractArguments', () => {
     })
     const args = extractArguments([a])
     expect(args).toBeDefined()
-    expect(args!.for).toBe('Noen ønsker et forbud.')
-    expect(args!.against).toBe('Andre mener det handler om å bruke hodet.')
+    expect(args!.for).toContain('Noen ønsker et forbud.')
+    expect(args!.for).toContain('avfyrt')
+    expect(args!.against).toContain('Andre mener det handler om å bruke hodet.')
+    expect(args!.against).toContain('Politiet')
+    expect(args!.against).toMatch(/varsom|varsam/)
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
+    expect(args!.for.length).toBeLessThanOrEqual(380)
+    expect(args!.against.length).toBeLessThanOrEqual(380)
+  })
+
+  it('bygger detaljerte argumenter med skader og Norstat-tall for, og tradisjon og ansvarlig bruk mot', () => {
+    const a = lagSak({
+      title: 'Mange vil forby fyrverkeri',
+      description:
+        'De siste årene har fyrverkeri blitt avfyrt både mot mennesker, bygg og innendørs. Noen ønsker et forbud. Andre mener det handler om å bruke hodet.',
+      body: [
+        'Fyrverkeri har ført til alvorlige øyeskader og branner i boliger de siste årene.',
+        'En undersøkelse fra Norstat viser at 6 av 10 nordmenn ønsker et forbud mot privat fyrverkeri.',
+        'Motstanderne viser til at fyrverkeri er en gammel tradisjon knyttet til feiringen av nyttår.',
+        'De mener ansvarlig bruk og tydelig informasjon er bedre enn et forbud.',
+        'Politiet ber fyrverkeriselgere være ekstra varsomme med hvem de selger til.',
+      ],
+    })
+    const args = extractArguments([a])
+    expect(args).toBeDefined()
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.for.length).toBeLessThanOrEqual(380)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeLessThanOrEqual(380)
+    // For-siden: konkrete skader og Norstat-tall.
+    expect(args!.for).toMatch(/øyeskader|skader/)
+    expect(args!.for).toMatch(/Norstat|6 av 10/)
+    expect(args!.for).not.toMatch(/tradisjon|ansvarlig bruk/)
+    // Mot-siden: tradisjon og ansvarlig bruk.
+    expect(args!.against).toMatch(/tradisjon/)
+    expect(args!.against).toMatch(/ansvarlig bruk/)
+    expect(args!.against).not.toMatch(/Norstat|øyeskader/)
+  })
+
+  it('avviser ikke en fyrverkeridebatt bare fordi overskriften nevner skyting eller brann', () => {
+    const a = lagSak({
+      title: 'Stadig flere vil ha forbud mot fyrverkeri – men sist natt startet de første å skyte opp',
+      description:
+        'Noen ønsker et forbud mot fyrverkeri. Andre mener det handler om å bruke hodet.',
+      body: [
+        'En undersøkelse fra Norstat viser at 63 prosent av nordmenn vil forby privat bruk av fyrverkeri.',
+        'Etter smellet kommer rapportene om øyeskader, personskader og fyrverkeri som blir avfyrt mot mennesker og bygg.',
+        'Fyrverkeri er en viktig del av feiringen for veldig mange nordmenn, mener motstanderne.',
+        'De mener ansvarlig bruk og tydelig informasjon er bedre enn et forbud.',
+      ],
+    })
+    const args = extractArguments([a])
+    expect(args).toBeDefined()
+    expect(args!.for).toMatch(/Norstat|øyeskader/)
+    expect(args!.against).toMatch(/tradisjon|feiring|ansvarlig bruk/)
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
+  })
+
+  it('gir aldri argumenter på rene hendelsesnyheter', () => {
+    const a = lagSak({
+      title: 'Brann i leilighet i Trondheim',
+      description:
+        'Noen ønsker et forbud mot fyrverkeri etter brannen. Andre mener det handler om å bruke hodet.',
+      body: [
+        'En undersøkelse fra Norstat viser at 6 av 10 nordmenn ønsker et forbud mot privat fyrverkeri.',
+        'Motstanderne viser til at fyrverkeri er en gammel tradisjon knyttet til feiringen av nyttår.',
+      ],
+    })
+    expect(extractArguments([a])).toBeUndefined()
   })
 
   it('ødelegger ikke vanlige bokmål-ord som lukke, ber, enda og melde', () => {

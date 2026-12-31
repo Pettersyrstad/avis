@@ -23,6 +23,7 @@ const rss = (items: string): string =>
   '<rss version="2.0" ' +
   'xmlns:dc="http://purl.org/dc/elements/1.1/" ' +
   'xmlns:content="http://purl.org/rss/1.0/modules/content/" ' +
+  'xmlns:media="http://search.yahoo.com/mrss/" ' +
   'xmlns:adressa="https://schema.adressa.no/rss">' +
   `<channel><title>Testkanal</title><link>https://test.no/</link>${items}</channel></rss>`
 
@@ -30,7 +31,7 @@ const item = (fields: string, attrs = ''): string => `<item${attrs ? ` ${attrs}`
 
 const atom = (entries: string): string =>
   '<?xml version="1.0" encoding="UTF-8"?>' +
-  '<feed xmlns="http://www.w3.org/2005/Atom"><title>Testatom</title>' +
+  '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Testatom</title>' +
   `<id>https://test.no/</id>${entries}</feed>`
 
 const entry = (fields: string): string => `<entry>${fields}</entry>`
@@ -502,6 +503,188 @@ describe('parseFeed – links, titles and duplicates', () => {
     const articles = parseFeed(xml, feed)
     expect(articles.map((article) => article.title)).toEqual(['Første', 'Tredje'])
     expect(articles.map((article) => article.url)).toEqual(['https://test.no/sak', 'https://test.no/annen'])
+  })
+})
+
+describe('parseFeed – images', () => {
+  const entryWith = (slug: string, extra: string) =>
+    item(`<title>Sak ${slug}</title><link>https://test.no/${slug}</link><pubDate>${D}</pubDate>${extra}`)
+
+  it('henter bilde fra RSS-enclosure med bildetype og dekoder entiteter i URL-en', () => {
+    const xml = rss(
+      entryWith(
+        'bilde',
+        '<enclosure url="https://cdn.test.no/bilde.jpg?w=800&amp;h=600" type="image/jpeg" length="12345"/>',
+      ),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.image).toBe('https://cdn.test.no/bilde.jpg?w=800&h=600')
+    expect(article.imageCaption).toBeUndefined()
+    expect('imageCaption' in article).toBe(false)
+  })
+
+  it('godtar enclosure med bilde-URL uten type, men avviser lyd, video, feil type og utrygge URL-er', () => {
+    const xml = rss(
+      entryWith('uten-type', '<enclosure url="https://cdn.test.no/bilde.png" length="1"/>') +
+        entryWith('lyd', '<enclosure url="https://cdn.test.no/lyd.mp3" type="audio/mpeg"/>') +
+        entryWith('feil-type', '<enclosure url="https://cdn.test.no/bilde.jpg" type="text/html"/>') +
+        entryWith('utrygg', '<enclosure url="javascript:alert(1)" type="image/jpeg"/>') +
+        entryWith('data', '<enclosure url="data:image/png;base64,AAAA" type="image/png"/>') +
+        entryWith('dokument', '<enclosure url="https://cdn.test.no/dokument.pdf" type="application/pdf"/>') +
+        entryWith('relativ', '<enclosure url="/bilder/bilde.jpg" type="image/jpeg"/>'),
+    )
+    const articles = parseFeed(xml, feed)
+    expect(articles).toHaveLength(7)
+    expect(articles.map((a) => a.image)).toEqual([
+      'https://cdn.test.no/bilde.png',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
+    for (const article of articles.slice(1)) expect('image' in article).toBe(false)
+  })
+
+  it('henter bilde og bildetekst fra media:content med media:title', () => {
+    const xml = rss(
+      entryWith(
+        'media-content',
+        `<media:content url="https://cdn.test.no/media.jpg" type="image/jpeg" medium="image">
+          <media:title>Folk samlet seg utenfor Stortinget.</media:title>
+        </media:content>`,
+      ),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.image).toBe('https://cdn.test.no/media.jpg')
+    expect(article.imageCaption).toBe('Folk samlet seg utenfor Stortinget.')
+  })
+
+  it('finner bilde i media:group, hopper over video og bruker media:description som bildetekst', () => {
+    const xml = rss(
+      entryWith(
+        'media-group',
+        `<media:group>
+          <media:content url="https://cdn.test.no/video.mp4" type="video/mp4" medium="video"/>
+          <media:content url="https://cdn.test.no/innsikt.jpg?width=1200" type="image/jpeg">
+            <media:description>Statsministeren under pressekonferansen.</media:description>
+          </media:content>
+        </media:group>`,
+      ),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.image).toBe('https://cdn.test.no/innsikt.jpg?width=1200')
+    expect(article.imageCaption).toBe('Statsministeren under pressekonferansen.')
+  })
+
+  it('godtar media:content uten type når URL-en ser ut som et bilde, og avviser HTML-sider', () => {
+    const xml = rss(
+      entryWith('bilde-url', '<media:content url="https://cdn.test.no/uten-type.webp"/>') +
+        entryWith('video-url', '<media:content url="https://cdn.test.no/klipp.mp4" medium="video"/>') +
+        entryWith('side', '<media:content url="https://test.no/artikkel" type="text/html"/>') +
+        entryWith('bilde-feil-type', '<media:content url="https://cdn.test.no/bilde.jpg" type="text/html"/>') +
+        entryWith('utrygg', '<media:content url="javascript:alert(1)" type="image/jpeg"/>'),
+    )
+    const articles = parseFeed(xml, feed)
+    expect(articles.map((a) => a.image)).toEqual([
+      'https://cdn.test.no/uten-type.webp',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
+  })
+
+  it('bruker media:thumbnail når enclosure og media:content mangler', () => {
+    const xml = rss(
+      entryWith('thumb', '<media:thumbnail url="https://cdn.test.no/thumb.jpg" width="640" height="360"/>'),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.image).toBe('https://cdn.test.no/thumb.jpg')
+    expect(article.imageCaption).toBeUndefined()
+  })
+
+  it('avviser media:thumbnail med utrygg adresse', () => {
+    const xml = rss(
+      entryWith('thumb-utrygg', '<media:thumbnail url="javascript:alert(1)"/>') +
+        entryWith('thumb-data', '<media:thumbnail url="data:image/png;base64,AAAA"/>'),
+    )
+    const articles = parseFeed(xml, feed)
+    expect(articles.map((a) => a.image)).toEqual([undefined, undefined])
+  })
+
+  it('foretrekker enclosure foran media:content og media:thumbnail, og bruker mediefototeksten', () => {
+    const xml = rss(
+      entryWith(
+        'prioritet',
+        `<enclosure url="https://cdn.test.no/enclosure.jpg" type="image/jpeg"/>
+         <media:content url="https://cdn.test.no/media.jpg" type="image/jpeg">
+           <media:title>Bildetekst fra mediefeltet.</media:title>
+         </media:content>
+         <media:thumbnail url="https://cdn.test.no/thumb.jpg"/>`,
+      ),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.image).toBe('https://cdn.test.no/enclosure.jpg')
+    expect(article.imageCaption).toBe('Bildetekst fra mediefeltet.')
+  })
+
+  it('foretrekker media:content foran media:thumbnail', () => {
+    const xml = rss(
+      entryWith(
+        'content-for-thumb',
+        `<media:thumbnail url="https://cdn.test.no/thumb.jpg"/>
+         <media:content url="https://cdn.test.no/content.jpg" type="image/jpeg"/>`,
+      ),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.image).toBe('https://cdn.test.no/content.jpg')
+  })
+
+  it('henter bilde og bildetekst fra Atom link rel=enclosure og media:content', () => {
+    const xml = atom(
+      entry(`
+        <title>Atom med bilde</title>
+        <link rel="alternate" href="https://test.no/atom-bilde"/>
+        <updated>2026-01-01T00:00:00Z</updated>
+        <link rel="enclosure" type="image/png" href="https://cdn.test.no/atom.png"/>
+        <media:content url="https://cdn.test.no/atom-stor.jpg" type="image/jpeg">
+          <media:title>Atom-bildetekst.</media:title>
+        </media:content>
+      `) +
+        entry(`
+        <title>Atom med bare medieinnhold</title>
+        <link rel="alternate" href="https://test.no/atom-media"/>
+        <updated>2026-01-01T00:00:00Z</updated>
+        <media:content url="https://cdn.test.no/atom-media.jpg" type="image/jpeg">
+          <media:description>Beskrivelse av atom-bildet.</media:description>
+        </media:content>
+      `),
+    )
+    const articles = parseFeed(xml, feed)
+    expect(articles.map((a) => a.image)).toEqual([
+      'https://cdn.test.no/atom.png',
+      'https://cdn.test.no/atom-media.jpg',
+    ])
+    expect(articles[0].imageCaption).toBe('Atom-bildetekst.')
+    expect(articles[1].imageCaption).toBe('Beskrivelse av atom-bildet.')
+  })
+
+  it('kutter svært lange bildetekster til 180 tegn', () => {
+    const caption = 'Dette er en svært lang bildetekst som fortsetter og fortsetter. '.repeat(5).trim()
+    const xml = rss(
+      entryWith(
+        'lang-caption',
+        `<media:content url="https://cdn.test.no/lang.jpg" type="image/jpeg">
+          <media:title>${caption}</media:title>
+        </media:content>`,
+      ),
+    )
+    const [article] = parseFeed(xml, feed)
+    expect(article.imageCaption!.length).toBeLessThanOrEqual(180)
+    expect(article.imageCaption!.endsWith('…')).toBe(true)
+    expect(article.imageCaption!.startsWith('Dette er en svært lang bildetekst')).toBe(true)
   })
 })
 

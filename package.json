@@ -6,6 +6,8 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "api": "tsx src/server/index.ts",
+    "build:edition": "tsx src/server/buildEdition.ts",
+    "serve": "node --import tsx src/server/index.ts --static",
     "audit": "tsx src/server/audit.ts",
     "dev": "concurrently -k \"npm run api\" \"vite\"",
     "build": "npm run check && vite build",

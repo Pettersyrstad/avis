@@ -121,14 +121,14 @@ describe('editorialPrompt', () => {
 })
 
 describe('localSummary', () => {
-  it('returnerer renset tittel, lead, én til fire avsnitt og gyldig seksjon', () => {
+  it('returnerer renset tittel, lead, én til tolv avsnitt og gyldig seksjon', () => {
     const sammendrag = localSummary([lagSak({ title: 'SJOKK: DETTE ER EN STOR SAK' })])
 
     expect(sammendrag.title).toBe('Dette er en stor sak')
     expect(typeof sammendrag.lead).toBe('string')
     expect(sammendrag.lead.length).toBeGreaterThan(0)
     expect(sammendrag.paragraphs.length).toBeGreaterThanOrEqual(1)
-    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(4)
+    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(12)
     expect(
       sammendrag.paragraphs.every((avsnitt) => typeof avsnitt === 'string' && avsnitt.trim().length > 0),
     ).toBe(true)
@@ -147,7 +147,7 @@ describe('localSummary', () => {
     const treff = ['budsjett', 'skolene', 'enig'].filter((ord) => tekst.includes(ord))
     expect(treff.length).toBe(3)
     expect(sammendrag.paragraphs.length).toBeGreaterThanOrEqual(1)
-    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(4)
+    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(12)
   })
 
   it('henter brødtekstavsnitt fra article.body inn i avsnittene', () => {
@@ -166,8 +166,8 @@ describe('localSummary', () => {
     expect(tekst).toContain('Midtbyen')
     expect(tekst).toContain('Biblioteksjefen')
     expect(tekst).toContain('120 millioner')
-    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(4)
-    for (const avsnitt of sammendrag.paragraphs) expect(avsnitt.length).toBeLessThanOrEqual(380)
+    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(12)
+    for (const avsnitt of sammendrag.paragraphs) expect(avsnitt.length).toBeLessThanOrEqual(520)
   })
 
   it('dedupliserer like og overlappende setninger og avsnitt', () => {
@@ -245,30 +245,48 @@ describe('localSummary', () => {
     expect(sections).toContain(sammendrag.section)
   })
 
-  it('begrenser avsnitt til fire og hvert avsnitt til omtrent 380 tegn', () => {
-    const body = Array.from(
-      { length: 10 },
-      (_, i) =>
-        `Avsnitt nummer ${i} handler om kommunens nye bibliotek og inneholder mange nok ord til å være et eget avsnitt i saken.`,
-    )
+  it('begrenser lokal oppsummering til 12 brødtekstavsnitt på maks 520 tegn', () => {
+    const body = [
+      'Kommunen åpner det nye biblioteket for publikum mandag morgen etter to års bygging i sentrum.',
+      'Biblioteket har egne rom for barn og unge, og tilbudet er gratis for alle innbyggere i kommunen.',
+      'Bygget rommer også en kafé drevet av en lokal stiftelse med frivillige bak disken hver dag.',
+      'Lesesalen har plass til 120 personer og store vinduer ut mot elven og den gamle broen.',
+      'Kommunen har brukt 180 millioner kroner på prosjektet, som ble vedtatt etter en lang debatt.',
+      'Arkitekten sier at taket er dekket med sedum for å håndtere regnvann og gi et grønt innslag.',
+      'Biblioteksjefen forteller at utlånet av bøker har økt med 30 prosent det siste året.',
+      'Det blir også arrangementer for skoleklasser, foredrag og en fast møteplass for språkkafeer.',
+      'Nabobygningene skal knyttes sammen med biblioteket gjennom et nytt gangfelt uten biltrafikk.',
+      'Politiet varsler økt tilstedeværelse i området den første uken for å trygge publikum.',
+      'Tekniske etater har testet ventilasjonen, og alle målinger ligger innenfor grenseverdiene.',
+      'Åpningstidene blir utvidet til klokken 22 på hverdager og klokken 18 i helgene.',
+      'Flere lokale lag har søkt om å bruke møterommene til dugnader, styremøter og kurskvelder.',
+      'Eieren av nabokafeen sier at hun gleder seg til flere kunder og mer liv i gaten.',
+    ]
     const sammendrag = localSummary([
       lagSak({ description: 'Kommunen åpner nytt bibliotek.', body }),
     ])
-    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(4)
-    for (const avsnitt of sammendrag.paragraphs) expect(avsnitt.length).toBeLessThanOrEqual(380)
+    expect(sammendrag.paragraphs.length).toBeGreaterThan(4)
+    expect(sammendrag.paragraphs.length).toBeLessThanOrEqual(12)
+    for (const avsnitt of sammendrag.paragraphs) expect(avsnitt.length).toBeLessThanOrEqual(520)
   })
 
-  it('legger ved argumenter for og mot når saken egner seg', () => {
+  it('legger ved detaljerte argumenter for og mot når saken egner seg', () => {
     const sammendrag = localSummary([
       lagSak({
         title: 'Debatt om utbygging',
         description:
           'Mens tilhengerne mener utbyggingen er nødvendig, mener andre at den er for dyr.',
+        body: [
+          'Tilhengerne peker på at kommunen mangler 400 boliger og at befolkningen vokser raskt.',
+          'Kritikerne advarer mot at utbyggingen koster over 800 millioner kroner og ødelegger et grøntområde.',
+        ],
       }),
     ])
     expect(sammendrag.arguments).toBeDefined()
-    expect(sammendrag.arguments!.for.length).toBeGreaterThanOrEqual(20)
-    expect(sammendrag.arguments!.against.length).toBeGreaterThanOrEqual(20)
+    expect(sammendrag.arguments!.for.length).toBeGreaterThanOrEqual(55)
+    expect(sammendrag.arguments!.against.length).toBeGreaterThanOrEqual(55)
+    expect(sammendrag.arguments!.for.length).toBeLessThanOrEqual(380)
+    expect(sammendrag.arguments!.against.length).toBeLessThanOrEqual(380)
   })
 
   it('utelater argumenter for rene hendelsesnyheter', () => {
@@ -296,6 +314,10 @@ describe('extractArguments (neutralizer)', () => {
     expect(args).toBeDefined()
     expect(args!.for).toContain('støtter')
     expect(args!.against).toContain('advarer')
+    expect(args!.for.length).toBeGreaterThanOrEqual(55)
+    expect(args!.against.length).toBeGreaterThanOrEqual(55)
+    expect(args!.for.length).toBeLessThanOrEqual(380)
+    expect(args!.against.length).toBeLessThanOrEqual(380)
   })
 
   it('returnerer undefined uten argumenter', () => {
@@ -335,14 +357,32 @@ describe('parseSummaries', () => {
     })
   })
 
-  it('godtar gyldige argumenter og beholder dem', () => {
+  it('godtar gyldige, detaljerte argumenter og beholder dem', () => {
     const medArgumenter = {
       ...gyldigSak,
       arguments: {
-        for: 'Utbyggingen er nødvendig for å sikre nok boliger i kommunen.',
-        against: 'Utbyggingen blir for dyr og ødelegger grøntområdet.',
+        for: 'Utbyggingen er nødvendig for å sikre nok boliger til innbyggerne i kommunen.',
+        against: 'Utbyggingen blir for dyr for kommunen og ødelegger et viktig grøntområde i bydelen.',
       },
     }
+    const resultat = parseSummaries(lagRaw(medArgumenter), ['s1'])
+    expect(resultat.size).toBe(1)
+    expect(resultat.get('s1')?.arguments).toEqual(medArgumenter.arguments)
+  })
+
+  it('godtar argumenter mellom 220 og 380 tegn', () => {
+    const medArgumenter = {
+      ...gyldigSak,
+      arguments: {
+        for: (
+          'Utbyggingen er nødvendig for å sikre nok boliger til innbyggerne i kommunen. ' +
+          'Flere familier står i boligkø. '.repeat(7)
+        ).trim(),
+        against: 'Utbyggingen blir for dyr for kommunen og ødelegger et viktig grøntområde i bydelen.',
+      },
+    }
+    expect(medArgumenter.arguments.for.length).toBeGreaterThan(220)
+    expect(medArgumenter.arguments.for.length).toBeLessThanOrEqual(380)
     const resultat = parseSummaries(lagRaw(medArgumenter), ['s1'])
     expect(resultat.size).toBe(1)
     expect(resultat.get('s1')?.arguments).toEqual(medArgumenter.arguments)
@@ -389,17 +429,15 @@ describe('parseSummaries', () => {
     expect(resultat.has('s1')).toBe(true)
   })
 
-  it('avviser saker med feil antall avsnitt', () => {
+  it('godtar 1 til 12 avsnitt og avviser saker med feil antall avsnitt', () => {
+    const tolv = Array.from({ length: 12 }, (_, i) => `Avsnitt nummer ${i + 1}.`)
+    const tretten = Array.from({ length: 13 }, (_, i) => `Avsnitt nummer ${i + 1}.`)
     const resultat = parseSummaries(
       lagRaw(
         gyldigSak,
         { ...gyldigSak, id: 's2', paragraphs: [] },
-        {
-          ...gyldigSak,
-          id: 's3',
-          paragraphs: ['En.', 'To.', 'Tre.', 'Fire.', 'Fem.'],
-        },
-        { ...gyldigSak, id: 's4', paragraphs: ['En.', 'To.', 'Tre.', 'Fire.'] },
+        { ...gyldigSak, id: 's3', paragraphs: tretten },
+        { ...gyldigSak, id: 's4', paragraphs: tolv },
       ),
       ['s1', 's2', 's3', 's4'],
     )
@@ -407,6 +445,7 @@ describe('parseSummaries', () => {
     expect(resultat.size).toBe(2)
     expect(resultat.has('s1')).toBe(true)
     expect(resultat.has('s4')).toBe(true)
+    expect(resultat.get('s4')?.paragraphs).toHaveLength(12)
     expect(resultat.has('s3')).toBe(false)
   })
 
@@ -417,7 +456,7 @@ describe('parseSummaries', () => {
         { ...gyldigSak, id: 's2', lead: '   ' },
         { ...gyldigSak, id: 's3', lead: 'a'.repeat(451) },
         { ...gyldigSak, id: 's4', lead: 'Ingress med <script> i seg.' },
-        { ...gyldigSak, id: 's5', paragraphs: ['a'.repeat(601)] },
+        { ...gyldigSak, id: 's5', paragraphs: ['a'.repeat(701)] },
         { ...gyldigSak, id: 's6', paragraphs: ['<b>Avsnitt</b>'] },
         { ...gyldigSak, id: 's7', paragraphs: ['   '] },
         { ...gyldigSak, id: 's8', title: 'a'.repeat(301) },
@@ -429,26 +468,47 @@ describe('parseSummaries', () => {
     expect(resultat.has('s1')).toBe(true)
   })
 
+  it('godtar avsnitt på opptil 700 tegn og 450 tegn i ingressen', () => {
+    const langtAvsnitt = 'a'.repeat(700)
+    const langIngress = 'a'.repeat(450)
+    const resultat = parseSummaries(
+      lagRaw({ ...gyldigSak, id: 's1', lead: langIngress, paragraphs: [langtAvsnitt] }),
+      ['s1'],
+    )
+    expect(resultat.get('s1')?.lead).toHaveLength(450)
+    expect(resultat.get('s1')?.paragraphs[0]).toHaveLength(700)
+  })
+
   it('avviser dramatiske titler og tomme titler etter rensing', () => {
     for (const title of ['RASER mot nye regler', 'SJOKK i Norge', '!!!', 'KRISESJEKK: alt du må vite'])
       expect(parseSummaries(lagRaw({ ...gyldigSak, title }), ['s1']).size).toBe(0)
   })
 
   it('avviser ugyldige argumenter', () => {
+    const godFor = 'Utbyggingen er nødvendig for å sikre nok boliger til innbyggerne i kommunen.'
+    const godMot = 'Utbyggingen blir for dyr for kommunen og ødelegger et viktig grøntområde i bydelen.'
     const ugyldige = [
       {},
-      { for: 'For kort', against: 'Dette er et gyldig motargument.' },
-      { for: 'Dette er et gyldig forargument.', against: 'For kort' },
-      { for: 'a'.repeat(261), against: 'Dette er et gyldig motargument.' },
-      { for: 'Dette er et gyldig forargument.', against: 'a'.repeat(261) },
-      { for: 'Dette er et <script> forargument.', against: 'Dette er et gyldig motargument.' },
-      { for: 'Dette er SJOKK forargument.', against: 'Dette er et gyldig motargument.' },
-      { for: 'Dette er et gyldig forargument.', against: 'Slakter hele forslaget.' },
+      { for: 'For kort', against: godMot },
+      { for: godFor, against: 'For kort' },
+      { for: 'a'.repeat(381), against: godMot },
+      { for: godFor, against: 'a'.repeat(381) },
+      { for: 'Dette er et <script> forargument som ellers er langt nok til å telle med.', against: godMot },
+      { for: 'Dette er SJOKK forargument som ellers er langt nok til å telle med her.', against: godMot },
+      { for: godFor, against: 'Slakter hele forslaget, og dette er langt nok til å telle med.' },
     ]
     for (const args of ugyldige) {
       const resultat = parseSummaries(lagRaw({ ...gyldigSak, arguments: args }), ['s1'])
       expect(resultat.size, JSON.stringify(args)).toBe(0)
     }
+  })
+
+  it('avviser argumenter akkurat under 55 tegn etter rensing', () => {
+    const kort = 'Dette er et argument som er alt for kort.' // 42 tegn
+    const godMot = 'Utbyggingen blir for dyr for kommunen og ødelegger et viktig grøntområde i bydelen.'
+    expect(kort.length).toBeLessThan(55)
+    expect(parseSummaries(lagRaw({ ...gyldigSak, arguments: { for: kort, against: godMot } }), ['s1']).size).toBe(0)
+    expect(parseSummaries(lagRaw({ ...gyldigSak, arguments: { for: godMot, against: kort } }), ['s1']).size).toBe(0)
   })
 
   it('renser tittel, ingress, avsnitt og argumenter med bokmål og cleanTitle', () => {
@@ -459,8 +519,8 @@ describe('parseSummaries', () => {
       paragraphs: ['Tilbodet er gratis for alle elevar.', 'Skulen ligg i Midtbyen.'],
       section: 'Trondheim',
       arguments: {
-        for: 'Den nye skulen er nødvendig for elevane i området.',
-        against: 'Bygginga av skulen blir for dyr for kommunen.',
+        for: 'Den nye skulen er nødvendig for elevane i området, og skulen ligg sentralt i bydelen.',
+        against: 'Bygginga av skulen blir for dyr for kommunen, og kommunen har ikkje pengar til fleire bygg.',
       },
     }
     const resultat = parseSummaries(lagRaw(sak), ['s1'])
@@ -470,8 +530,8 @@ describe('parseSummaries', () => {
       paragraphs: ['Tilbudet er gratis for alle elever.', 'Skolen ligger i Midtbyen.'],
       section: 'Trondheim',
       arguments: {
-        for: 'Den nye skolen er nødvendig for elevene i området.',
-        against: 'Byggingen av skolen blir for dyr for kommunen.',
+        for: 'Den nye skolen er nødvendig for elevene i området, og skolen ligger sentralt i bydelen.',
+        against: 'Byggingen av skolen blir for dyr for kommunen, og kommunen har ikke penger til flere bygg.',
       },
     })
   })
