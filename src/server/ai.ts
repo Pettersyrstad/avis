@@ -67,10 +67,29 @@ export function summarizer(key?: string, directory?: string, run = complete) {
   }
   async function schedule(groups: Group[]) {
     if (!key || busy) return
-    const batch = groups.filter((g) => !keys(g).some((id) => id in memo.value)).slice(0, 8)
-    if (!batch.length) return
     busy = true
+    const batch: Group[] = []
     try {
+      // A later feed may drop the initial article. Keep aliases for the whole event.
+      let linked = false
+      for (const group of groups) {
+        const ids = keys(group)
+        if (!ids.some((id) => id in memo.value)) {
+          if (batch.length < 8) batch.push(group)
+          continue
+        }
+        const prior = lookup(group) ?? null
+        for (const id of ids) {
+          if (!(id in memo.value)) {
+            memo.value[id] = prior
+            linked = true
+          }
+        }
+      }
+      if (!batch.length) {
+        if (linked) memo.save()
+        return
+      }
       for (const group of batch) for (const id of keys(group)) memo.value[id] = null
       memo.save()
       const output = await run(batch, key)

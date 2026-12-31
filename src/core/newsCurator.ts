@@ -1,15 +1,15 @@
 import type { Article } from './types'
 
 const entertainment =
-  /kjendis|reality|influens[ea]r|influencer|skandaleparet|kjendisbrudd|kjærlighetsliv|kardashian|paradise hotel|farm(en|a kjendis)|skal vi danse|love island|maskorama|ungkaren|kongefamilien|se og hør|hollywood|rød løper/i
+  /kjendis|reality|influens[ea]r|influencer|skandaleparet|kjendisbrudd|kjærlighetsliv|kardashian|paradise hotel|\bfarmen\b|skal vi danse|love island|maskorama|ungkaren|kongefamilien|se og hør|hollywood|rød løper/i
 const sport =
-  /\b(sport\w*|fotball\w*|håndball\w*|ski-vm|hoppuka|skiskyting|langrenn|ishockey|ishockeyligaen|sjakk|idrettsarrangementer|friidrett|motorsport|tennis|eliteserien|toppserien|premier league|champions league|rosenborg|haaland|carlsen|klæbo|vm-finalen|gullmedalje|verdenscup\w*|seriegull|mesterskap|scoret|hat trick|hat-trick|målscorer|cupfinale)\b|(?:vant|slo|tapte|seier|uavgjort).*\d\s*[-–]\s*\d/i
+  /\b(sport\w*|fotball(?!tur)\w*|håndball\w*|ski-vm|hoppuka|skiskyting|langrenn|ishockey|ishockeyligaen|sjakk|idrettsarrangementer|friidrett|motorsport|tennis|eliteserien|toppserien|premier league|champions league|rosenborg|haaland|carlsen|klæbo|vm-finalen|gullmedalje|verdenscup\w*|seriegull|mesterskap|scoret|hat trick|hat-trick|målscorer|cupfinale)\b|(?:vant|slo|tapte|seier|uavgjort).*\d\s*[-–]\s*\d/i
 const commerce =
-  /annonsør|annonse|reklame|kommersielt innhold|sponset|partnerstudio|betalt innhold|rabattkode|pristest|forbrukertest|best i test|test av |vi har testet|produkttest|testvinner|kjøpsguide|black friday|salg nå|shopping|ukens tilbud/i
+  /annonsør|annonse|reklame|kommersielt innhold|sponset|partnerstudio|betalt innhold|rabattkode|pristest|forbrukertest|best i test|\btest av |vi har testet|produkttest|testvinner|kjøpsguide|black friday|salg nå|shopping|ukens tilbud/i
 const opinion =
   /\b(kronikk|debatt|leserbrev|meninger|kommentar|kommentarer|lederartikkel|synspunkt|ytring)\b/i
 const bait =
-  /derfor (må|bør|skal|kan) du|sjokk[- ]?(beskjed|nyhet|avsløring|tap)|raser mot|du (vil|kommer) (aldri|ikke til å) tro|må du vite|dette (er grunnen|skjedde i natt|trikset)|slår alarm|se (bildene|videoen)|sperret opp øynene|nå skjer det|så (kom|skjedde) (dette|avslaget)|tar av på nett|svarer han om følelsene|det så jeg ikke komme|siste sjanse|kan skremmes til døde|^[(–—-]|^slik (ble|fikk|gikk) (han|hun)|\d+ ting du|sjokkerer|full krise|aldri vært verre|^stor kjede åpner her|^her er hyllene|nå gir han bort oppskriften|^alltid hjemme$|^det ligger perler|^nå åpner de her|^slik gikk det med/i
+  /derfor (må|bør|skal|kan) du|sjokk[- ]?(beskjed|nyhet|avsløring|tap)|raser mot|du (vil|kommer) (aldri|ikke til å) tro|må du vite|dette (er grunnen|skjedde i natt|trikset)|(?:slår|slo) (?:\S+ )?alarm|se (bildene|videoen)|sperret opp øynene|nå skjer det|så (kom|skjedde) (dette|avslaget)|tar av på nett|svarer han om følelsene|det så jeg ikke komme|siste sjanse|kan skremmes til døde|^[(–—-]|^slik (ble|fikk|gikk) (han|hun)|\d+ ting du|sjokkerer|full krise|aldri vært verre|^stor kjede åpner her|^her er hyllene|nå gir han bort oppskriften|^alltid hjemme$|^det ligger perler|^nå åpner de her|^slik gikk det med|må du sikre deg|så forsvant (hun|han)|på direkten|^nå ser det ut til|^hva vet du|^draumeferien|^disse julegavene|^skulle kjøre opp|^her kommer rednings|^ekspertene om .+:|^varsler ekstraordinære tiltak:|^forbudet tok knekken|superenkel dessert|^hit vil nordmenn|^dette er folkets|^følg tankflyene|^neste gang du|^avbryter .+:|^vil aldri flytte hjem|^hadde nachspiel/i
 
 export function isNoise(a: Article, showSports = false) {
   const labels = a.title + ' ' + a.category + ' ' + a.url.split('?')[0].replaceAll('-', ' ')
@@ -43,7 +43,12 @@ function tokens(s: string) {
 function feature(a: Article) {
   const title = tokens(a.title)
   const lead = tokens(a.title + ' ' + a.description.slice(0, 190))
-  return { a, title, lead }
+  const places = new Set(
+    [...a.title.matchAll(/(?:^|\s)(?:i|ved|på|utenfor|frå|fra)\s+([A-ZÆØÅ][a-zæøå-]{2,})/gu)].map((m) =>
+      m[1].toLowerCase(),
+    ),
+  )
+  return { a, title, lead, places }
 }
 type Features = ReturnType<typeof feature>
 function overlap(a: Set<string>, b: Set<string>) {
@@ -55,6 +60,7 @@ function same(x: Features, y: Features) {
   const distance = Math.abs(x.a.published - y.a.published)
   if (distance > 24 * 3600_000) return false
   if (x.a.title.toLowerCase() === y.a.title.toLowerCase()) return true
+  if (x.places.size && y.places.size && !overlap(x.places, y.lead) && !overlap(y.places, x.lead)) return false
   const common = overlap(x.title, y.title)
   const count = overlap(x.lead, y.lead)
   const ratio = (2 * common) / (x.title.size + y.title.size)

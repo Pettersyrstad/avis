@@ -250,3 +250,18 @@ describe('editorialPrompt', () => {
     expect(editorialPrompt).toMatch(/\b(norsk|bokmål)\b/i)
   })
 })
+it('beholder forkortelser også først i en versaloverskrift', () => {
+  expect(cleanTitle('AKKURAT NÅ: NRK MELDER OM NY AVTALE I OSLO!')).toBe('NRK melder om ny avtale i Oslo')
+})
+it('krever at den redaksjonelle instruksen skiller påstander fra fakta', () => {
+  expect(editorialPrompt).toMatch(/fakta/)
+  expect(editorialPrompt).toMatch(/påstander/)
+  expect(editorialPrompt).toMatch(/avsenderen/)
+  expect(editorialPrompt).toMatch(/ingen politisk slagside/i)
+  expect(editorialPrompt).toMatch(/ubetrodde sitater/)
+})
+it('avviser forsøk på å sende dramatiske eller tomme titler tilbake', () => {
+  for (const title of ['RASER mot nye regler', 'SJOKK i Norge', '!!!']) {
+    expect(parseSummaries(lagRaw({ ...gyldigSak, title }), ['s1']).size).toBe(0)
+  }
+})

@@ -25,7 +25,12 @@ createServer(async (req, res) => {
     else await warm()
     const groups = prepare(store.articles, searchParams)
     const view = searchParams.get('view')
-    const selected = view === 'local' ? groups.filter((g) => g.articles.some(inTrondheim)) : groups
+    const selected =
+      view === 'today' || !view
+        ? groups
+        : groups
+            .filter((g) => view !== 'local' || g.articles.some(inTrondheim))
+            .sort((a, b) => b.published - a.published)
     if (ai.status !== 'error' || refresh) void ai.schedule(selected.slice(0, view === 'all' ? 24 : 8))
     const stories = groups.map((g) => story(g, ai))
     const feeds = store.status

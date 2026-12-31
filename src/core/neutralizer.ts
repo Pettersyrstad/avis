@@ -11,17 +11,14 @@ Svar kun med JSON i formatet {"stories":[{"id":"...","title":"...","points":["..
 
 function sentenceCase(text: string) {
   if (text.length < 5 || text !== text.toLocaleUpperCase('nb')) return text
-  return (
-    text[0] +
-    text
-      .slice(1)
-      .toLocaleLowerCase('nb')
-      .replace(/\b(nrk|vg|usa|eu|fn|nato|ntnu|tv|ki|eøs)\b/gi, (word) => word.toUpperCase())
-      .replace(
-        /\b(trondheim|oslo|norge|bergen|trøndelag|ukraina|russland)\b/g,
-        (word) => word[0].toUpperCase() + word.slice(1),
-      )
-  )
+  return text
+    .toLocaleLowerCase('nb')
+    .replace(/^./u, (letter) => letter.toLocaleUpperCase('nb'))
+    .replace(/\b(nrk|vg|usa|eu|fn|nato|ntnu|tv|ki|eøs)\b/gi, (word) => word.toUpperCase())
+    .replace(
+      /\b(trondheim|oslo|norge|bergen|trøndelag|ukraina|russland)\b/g,
+      (word) => word[0].toUpperCase() + word.slice(1),
+    )
 }
 
 export function cleanTitle(text: string) {
@@ -47,17 +44,17 @@ export function inTrondheim(a: Article) {
   )
 }
 
-function classify(a: Article): Section {
+export function classify(a: Article): Section {
   if (inTrondheim(a)) return 'Trondheim'
   const text = [a.title, a.category, a.description.slice(0, 160)].join(' ')
   if (
-    /\b(utenriks|utland|verden|usa|trump|israel|gaza|iran|sudan|india|kashmir|kina|ukraina|russland|tyrkia|cuba|riyadh|saudi-arabia|brasil|nigeria|sverige|danmark|tyskland|frankrike|storbritannia|europa|nato|moskva|washington|fn|pakistan|spania|japan|italia|palestina|syria|libanon|ungarn|nord-korea)\b/i.test(
+    /\b(utenriks|utland|verden|usa|trump|israel|gaza|iran|sudan|india|kashmir|kina|ukraina|russland|tyrkia|cuba(?:s)?|riyadh|saudi-arabia|brasil|nigeria|sverige|danmark|tyskland|frankrike|storbritannia|europa|nato|moskva|washington|fn|pakistan|spania|japan|italia|palestina|syria|libanon|ungarn|nord-korea)\b/i.test(
       text,
     )
   )
     return 'Verden'
   if (
-    /strømpris|rentevedtak|skattekort|farevarsel|stengte veier|dovrebanen|kollektivtrafikk|tilbakekall/i.test(
+    /strømpris|rentevedtak|skattekort|parkeringsbøt|parkeringsavgift|farevarsel|stengte veier|dovrebanen|kollektivtrafikk|tilbakekall/i.test(
       text,
     )
   )
@@ -87,13 +84,13 @@ export function localSummary(articles: Article[]): Summary {
       if (/^(les (også|mer)|se video|klikk her|saken oppdateres|denne saken oppdateres)/i.test(part)) continue
       if (part.length > 235) part = part.slice(0, 230).replace(/\s+\S*$/, '') + '…'
       points.push(part)
-      if (points.length === 3 || (points.length === 2 && points.join(' ').length > 190)) break
+      if (points.length === 3 || (points.length === 2 && points.join(' ').length > 145)) break
     }
     if (points.length >= 2) break
   }
   // A timestamp is safer than inventing a second fact for a terse news wire.
   const outlets = [...new Set(articles.map((a) => a.source))]
-  if (!points.length) points.push('Kilden har bare publisert overskriften i nyhetsstrømmen.')
+  if (!points.length) points.push('Kilden har ikke oppgitt flere detaljer i nyhetsstrømmen.')
   if (points.length === 1) {
     const time = new Date(main.published).toLocaleTimeString('nb-NO', {
       hour: '2-digit',

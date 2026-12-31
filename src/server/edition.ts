@@ -1,6 +1,6 @@
 import { clusterArticles, isNoise } from '../core/newsCurator'
 import { combineUpdates } from '../core/updates'
-import { cleanTitle, inTrondheim, localSummary } from '../core/neutralizer'
+import { classify, cleanTitle, inTrondheim, localSummary } from '../core/neutralizer'
 import { storyKey, type Group, type summarizer } from './ai'
 import type { Article, Story } from '../core/types'
 
@@ -27,7 +27,7 @@ export function prepare(articles: Article[], params: URLSearchParams, now = Date
     (a.feedId === 'nrk' ? 1 : 0) -
     (a.paywall || a.feedId === 'adressa' ? 1 : 0) -
     (/…$/.test(a.description) ? 1 : 0)
-  return combineUpdates(clusterArticles(eligible))
+  const ranked = combineUpdates(clusterArticles(eligible))
     .filter((items) =>
       items.some((a) => a.description.length > 15 && !/^saken oppdateres\.?$/i.test(a.description)),
     )
@@ -46,12 +46,27 @@ export function prepare(articles: Article[], params: URLSearchParams, now = Date
         (/åpen igjen|open att|togtrafikk|kollektiv|farevarsel/i.test(best.title) ? 6 : 0) +
         Math.min(2, breadth - 1) * 3 +
         (practical ? 5 : 0) +
+        (classify(best) === 'Viktig for deg' && latest >= now - 24 * hour ? 8 : 0) +
+        (best.local && !items.some(inTrondheim) ? 3 : 0) -
+        (/…$/.test(best.description) ? 3 : 0) +
         (items.some(inTrondheim) ? 3 : 0) +
         (best.description.length >= 100 ? 1 : 0) -
         (/drept|døde|angrep|eksplosjon|død |vold|skutt|drap|skadet|skred/i.test(best.title) ? 3 : 0)
       return { id: storyKey(best), articles: ordered, score, published: latest }
     })
     .sort((a, b) => b.score - a.score)
+  // Give local and national coverage space during busy international news cycles.
+  const front: typeof ranked = []
+  const remaining: typeof ranked = []
+  let world = 0
+  for (const group of ranked) {
+    const foreign = classify(group.articles[0]) === 'Verden' && !group.articles.some(inTrondheim)
+    if (front.length < 8 && group.published >= now - 24 * hour && (!foreign || world < 3)) {
+      front.push(group)
+      if (foreign) world++
+    } else remaining.push(group)
+  }
+  return [...front, ...remaining]
 }
 
 export function story(group: Group & { published: number }, ai: ReturnType<typeof summarizer>): Story {

@@ -164,3 +164,15 @@ it('sender maks åtte saker i én batch', async () => {
   expect(call).toHaveBeenCalledOnce()
   expect(call.mock.calls[0][0]).toHaveLength(8)
 })
+it('husker en ny kilde etter at den første forsvinner fra RSS', async () => {
+  const call = run(),
+    path = dir()
+  const ai = summarizer('test', path, call)
+  const later = { id: 'b', articles: [item(first[1])] }
+  await ai.schedule([group])
+  await ai.schedule([{ ...later, articles: [...later.articles, ...group.articles] }])
+  const next = summarizer('test', path, call)
+  await next.schedule([later])
+  expect(next.lookup(later)).toEqual(summary)
+  expect(call).toHaveBeenCalledOnce()
+})

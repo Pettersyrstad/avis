@@ -76,3 +76,28 @@ it('kobler et nødvarsel til brann på samme sted', () => {
   ]
   expect(prepare(items, params)).toHaveLength(1)
 })
+it('gir ferske norske saker plass i topp åtte uten å fjerne utenrikssaker', () => {
+  const input = [
+    'Tyrkia',
+    'Japan',
+    'Italia',
+    'Sverige',
+    'Kina',
+    'India',
+    'Oslo',
+    'Drammen',
+    'Bergen',
+    'Tromsø',
+    'Voss',
+  ].map((place, i) => ({
+    ...article,
+    title: 'Hendelse i ' + place,
+    description: 'Lokale myndigheter undersøker saken i ' + place + '.',
+    url: 'https://nrk.no/' + i,
+    published: now - i * 60_000,
+  }))
+  const sorted = prepare(input, params, now)
+  expect(sorted).toHaveLength(11)
+  expect(sorted.slice(0, 8).filter((g) => g.articles[0].published > now - 6 * 60_000)).toHaveLength(3)
+  expect(prepare(input.slice(0, 6), params, now)).toHaveLength(6)
+})

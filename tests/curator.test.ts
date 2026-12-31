@@ -66,3 +66,6 @@ it('skiller tidspunkt', () =>
 it('fjerner doble lenker', () =>
   expect(clusterArticles([article('Sak A'), article('Sak B')]).flat()).toHaveLength(1))
 it('tomt utvalg gir tom liste', () => expect(clusterArticles([])).toEqual([]))
+it('beholder trafikkmeldinger selv om de omtaler en fotballtur', () => {
+  expect(isNoise(article('Glatte veier for folk på fotballtur', 'NRK', 'Trafikk'))).toBe(false)
+})
