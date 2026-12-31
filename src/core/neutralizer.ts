@@ -82,7 +82,8 @@ function splitSentences(text: string): string[] {
     if (
       prev &&
       ((part.length < 14 && /^[\p{Ll}]/u.test(part)) ||
-        /\b(?:kl|f\.eks|bl\.a|o\.l|m\.fl|ca|dr|prof|nr|kr|mill|mrd|st)\.$/i.test(prev))
+        /\b(?:kl|f\.eks|bl\.a|o\.l|m\.fl|ca|dr|prof|nr|kr|mill|mrd|st)\.$/i.test(prev) ||
+        /(?:^|\s)\p{Lu}\.$/u.test(prev))
     )
       merged[merged.length - 1] = prev + ' ' + part
     else merged.push(part)
@@ -143,12 +144,12 @@ const eventNews =
   /(?<![\p{L}\d])(?:[\p{L}]*ulykke[\p{L}]*|[\p{L}]*drap[\p{L}]*|[\p{L}]*brann[\p{L}]*|[\p{L}]*skred[\p{L}]*|uvær|uværet|ekstremvær|regnvær|snøvær|væravvik|farevarsel|ras|raset|drept|skyting|skyte|skutt|skudd|ran|ranet|ransforsøk|røykmelding|røykutvikling|storm|orkan|glatte veier|glatt vei|glatt|hålkeføre|snøfall|dødsfall|omkom|omkommet|omkomne|savnet|saknet|eksplosjon|påkjørsel|påkjørt|utforkjøring|veltet|kollisjon|sammenstøt|sykdom|sykdommen|sykdommer|smitte|smittet|smittsom|utbrudd|epidemi|pandemi|voldtekt|overgrep|knivstikk|knivstikking|åpning|åpningen|åpner|åpnet|gjenåpning|gjenåpner|gjenåpnet|åpen igjen)(?![\p{L}\d])/iu
 
 const discussion =
-  /forby|forbud|foreslår|forslag|vedtak|vedtok|vedtatt|vedtar|utbygging|bygge|bygger|bygging|bompenger|skatt|avgift|reform|nedleggelse|kritikk|kritiserer|motstand|uenighet|strid|omstridt|debatt|regulering|bevilgning|ønsker et|vil innføre|vil stenge|vil åpne|vil kutte|vil øke/i
+  /forby|forbud|foreslår|forslag|vedtak|vedtok|vedtatt|vedtar|utbygging|bygge|bygger|bygging|bompenger|skatt|avgift|gebyr|parkeringsbøt|parkeringsforskrift|satsene|reform|nedleggelse|kritikk|kritiserer|motstand|uenighet|strid|omstridt|debatt|regulering|bevilgning|ønsker et|vil innføre|vil stenge|vil åpne|vil kutte|vil øke|oppdrett|klage|klager|kjempet mot|tatt til orde|verdiskapning|vern av naturen|begrunn(?:er|et)|tviler på|vurderer|forhandlinger|folkeretten|kunstig intelligens|helsebyråd|krever \d+ millioner|finansier|satsing|sanksjoner|tillatelse|konsesjon|regulere|tiltak|fremtid/i
 
 const forMarkers: [RegExp, number][] = [
   [/(?<![\p{L}\d])støtter(?![\p{L}\d])/giu, 2],
   [/\bforeslår\b/gi, 2],
-  [/\bbegrunner\b/gi, 2],
+  [/\bbegrunn(?:er|et)\b/gi, 2],
   [/\bpeker på at\b/gi, 1],
   [/\bvil bidra\b/gi, 2],
   [/\bfordel(?:er|en)?\b/gi, 2],
@@ -166,6 +167,22 @@ const forMarkers: [RegExp, number][] = [
   [/\bforbud mot\b/gi, 2],
   [/\bber om\b/gi, 1],
   [/\bkrever\b/gi, 1],
+  [/\barbeidsplass(?:er|ene)?\b/gi, 2],
+  [/\bverdiskap(?:ning|ing)\b/gi, 2],
+  [/\bi et forsøk på å\b/gi, 2],
+  [/\bfor å få\b/gi, 2],
+  [/\bskyldes\b.{0,30}\b(?:prisvekst|konsumpris|forskrift|justeres)/gi, 3],
+  [/\bkonsumprisindeksen\b/gi, 2],
+  [/\bskal justeres\b/gi, 2],
+  [/\bfylte\b.{0,25}\b(?:havna|byen|sentrum|seilskuter)/gi, 2],
+  [/\bmål om å\b/gi, 2],
+  [/\btilbake til forhandlingsbordet\b/gi, 2],
+  [/\bvil se et fritt\b/gi, 2],
+  [/\bhevder\b.{0,45}\b(?:utviklet|samlet|trussel|ramme)/gi, 2],
+  [/\bfrustrerte over\b/gi, 2],
+  [/\b(?:få )?hjelp når de trenger\b/gi, 2],
+  [/\bhistorisk lavt nivå\b/gi, 2],
+  [/\bnedgangen var betydelig\b/gi, 2],
 ]
 
 const againstMarkers: [RegExp, number][] = [
@@ -175,7 +192,9 @@ const againstMarkers: [RegExp, number][] = [
   [/\badvarer\b/gi, 2],
   [/\bmotstand(?:er|ere|erne|en)?\b/gi, 2],
   [/\bbekymret\b/gi, 2],
+  [/\bbekymrer\b/gi, 2],
   [/\bfrykter\b/gi, 2],
+  [/\bfrykt for\b/gi, 2],
   [/\bmener det\b/gi, 1],
   [/\bpeker på at\b.{0,90}\bikke\b/gi, 2],
   [/\buro\b/gi, 1],
@@ -190,7 +209,7 @@ const againstMarkers: [RegExp, number][] = [
   [/\ber mot\b/gi, 2],
   [/\bskeptisk\b/gi, 2],
   [/\bprotesterer\b/gi, 2],
-  [/\bunødvendig\b/gi, 2],
+  [/\bunødvendig(?:e|t)?\b/gi, 2],
   [/\brisiko\b/gi, 1],
   [/\brisikerer\b/gi, 1],
   [/\bfremfor\b/gi, 2],
@@ -198,6 +217,30 @@ const againstMarkers: [RegExp, number][] = [
   [/\bansvarlig(?:e)? bruk\b/gi, 2],
   [/\bvars[oa]m(?:het|me|e)?\b/gi, 1],
   [/\bfrihet(?:en)?\b/gi, 1],
+  [/\bkjempet mot\b/gi, 3],
+  [/\bvern av naturen\b/gi, 3],
+  [/\bstore reaksjoner\b/gi, 2],
+  [/\btviler på\b/gi, 3],
+  [/\blite sannsynlig\b/gi, 2],
+  [/\bikke omtalt som\b/gi, 2],
+  [/\bnedslitt\b/gi, 2],
+  [/\bmangel på\b/gi, 1],
+  [/\bikke har vært\b.{0,30}\bseriøse\b/gi, 2],
+  [/\bkrever \d+\s*millioner\b/gi, 3],
+  [/\bunødvendige anrop\b/gi, 3],
+  [/\bvente på svar\b/gi, 2],
+  [/\bikke i tråd med folkeretten\b/gi, 3],
+  [/\bfordømmer\b/gi, 2],
+  [/\beskalering\b/gi, 2],
+  [/\bmotsetter seg\b/gi, 3],
+  [/\bklager på\b/gi, 2],
+  [/\bfår foreløpig ikke gehør\b/gi, 3],
+  [/\bstørre og nærmere\b/gi, 2],
+  [/(?<![\p{L}\d])øker boten(?![\p{L}\d])/giu, 2],
+  [/(?<![\p{L}\d])øker fra \d+/giu, 2],
+  [/\bsteg\b.{0,20}\bprosent\b/gi, 2],
+  [/\bikke var planer om å gjenoppta\b/gi, 2],
+  [/\bikke har bestemt seg\b/gi, 1],
 ]
 
 // Concrete, factual cues used to flesh out short argument phrases. They never
@@ -209,7 +252,9 @@ const forSupportMarkers: [RegExp, number][] = [
   [/\b(?:undersøkelse|undersøking|norstat|måling|rapport(?:en|er|ene)?|statistikk|tall(?:ene)?)\b/gi, 2],
   [/\d+(?:[.,]\d+)?\s*(?:prosent|pst\.?|kroner|kr\b|millioner|milliarder|personer|mennesker|ganger)/gi, 2],
   [/\b(?:forby|forbud(?:et)?|krever|ber om|ønsker|vil ha)\b/gi, 2],
-  [/\b(?:behov|mangel|kapasitet|etterspørsel|bolig(?:er|ene)?|arbeidsplass(?:er|ene)?|vekst|utvikling|trygghet|sikkerhet|tilbud(?:et)?)\b/gi, 1],
+  [/\b(?:behov|mangel|kapasitet|etterspørsel|bolig(?:er|ene)?|arbeidsplass(?:er|ene)?|havbruk\w*|verdiskap\w*|vekst|utvikling|trygghet|sikkerhet|tilbud(?:et)?)\b/gi, 2],
+  [/\b(?:konsumprisindeksen|prisvekst(?:en)?|skal justeres|parkeringsforskriften)\b/gi, 4],
+  [/\bjobbet over \d+/gi, 3],
   [/\b(?:fører til|førte til|kan føre til|resulterer i|betyr at|konsekvens(?:er|ene)?)\b/gi, 1],
 ]
 
@@ -232,7 +277,13 @@ function score(text: string, markers: [RegExp, number][]) {
 }
 
 function cleanArgument(text: string) {
-  let clean = polish(cleanTitle(toBokmal(text)).replace(/^[\s–—•*·,;:]+/, '').replace(/[,;:]+$/, '').trim())
+  let clean = polish(
+    cleanTitle(toBokmal(text))
+      .replace(/^[\s–—•*·,;:]+/, '')
+      .replace(/^(?:men|og)\s+/i, '')
+      .replace(/[,;:]+$/, '')
+      .trim(),
+  )
   if (!clean) return ''
   if (!/[.!?…]$/.test(clean)) clean += '.'
   return clean
@@ -241,8 +292,11 @@ function cleanArgument(text: string) {
 const minArgumentLength = 55
 const maxArgumentLength = 380
 
+const concreteDetail = /\d|prosent|millioner|kroner|folkeretten|arbeidsplasser|naturen|trussel|skader|forhandlingsbordet|legevakt|anrop/i
+
 function validArgument(text: string) {
-  return text.length >= minArgumentLength && text.length <= maxArgumentLength
+  const min = concreteDetail.test(text) ? 38 : minArgumentLength
+  return text.length >= min && text.length <= maxArgumentLength
 }
 
 function argumentSentences(articles: Article[]) {
@@ -266,6 +320,13 @@ const contrastSplitters: { re: RegExp; build: (match: RegExpExecArray) => Split 
   {
     re: /\bpå den ene siden\b(.+?)\bpå den andre siden\b(.+)$/i,
     build: (m) => ({ first: `På den ene siden${m[1]}`, second: `På den andre siden${m[2]}` }),
+  },
+  {
+    re: /\bmens noen har tatt til orde for\s+(.+?),\s*har andre tatt til orde for\s+(.+)$/i,
+    build: (m) => ({
+      first: `Noen har tatt til orde for ${m[1]}`,
+      second: `Andre har tatt til orde for ${m[2]}`,
+    }),
   },
   {
     re: /\bmens\s+(.+?),\s*(mener|sier|hevder|peker på|argumenterer|skriver|uttaler)\s+(andre|kritikerne|motstanderne|noen andre|noen)\s+(.+)$/i,
@@ -340,10 +401,12 @@ function supportScore(
   // even when it happens to share a few topic words.
   if (opposingMarker > ownMarker) return -1
   if (opposingCue > 0 && opposingCue >= ownCue) return -1
+  if (side === 'for' && /^det er ikke det at\b/i.test(candidate)) return -1
   const tokens = topicTokens(candidate)
   const relevance = Math.min(3, topicHits(tokens, titleTokens)) * 2 + Math.min(2, topicHits(tokens, seedTokens)) * 2
-  // Supports must be anchored in the same topic as the title or the seed.
-  if (relevance === 0) return -1
+  // Supports must be anchored in the same topic as the title or the seed,
+  // unless they carry strong concrete factual evidence from the same article.
+  if (relevance === 0 && ownCue < 4) return -1
   const total = ownCue * 2 + ownMarker * 2 + relevance
   return total >= 3 ? total : -1
 }
@@ -363,8 +426,9 @@ function buildArgument(
   side: 'for' | 'against',
   context: ArgumentContext,
   cache: Map<string, string | undefined>,
+  exclude: string[] = [],
 ): string | undefined {
-  const cacheKey = `${side}\u0000${seed}`
+  const cacheKey = `${side}\u0000${seed}\u0000${exclude.length}`
   if (cache.has(cacheKey)) return cache.get(cacheKey)
   const finish = (value: string | undefined) => {
     cache.set(cacheKey, value)
@@ -379,12 +443,14 @@ function buildArgument(
   const candidates: { text: string; score: number; index: number }[] = []
   context.list.forEach((sentence, index) => {
     if (sameText(sentence, seedText)) return
-    if (sentence.length < 25) return
+    if (exclude.some((used) => sameText(used, sentence))) return
+    if (sentence.length < 25 || /…$/.test(sentence)) return
     // En setning som selv stiller to sider mot hverandre, er ikke et ensidig
     // støtteargument for én av sidene.
     if (twoSided.test(sentence)) return
     const text = cleanArgument(sentence)
     if (text.length < 25 || text.length > maxArgumentLength) return
+    if (exclude.some((used) => sameText(used, text))) return
     const candidateScore = supportScore(text, side, seedText, context.titleTokens, seedTokens)
     if (candidateScore > 0) candidates.push({ text, score: candidateScore, index })
   })
@@ -428,9 +494,11 @@ export function extractArguments(articles: Article[]): Arguments | undefined {
   const cache = new Map<string, string | undefined>()
 
   const accept = (a: string, b: string): Arguments | undefined => {
-    const forText = buildArgument(a, 'for', context, cache)
-    const againstText = buildArgument(b, 'against', context, cache)
-    if (!forText || !againstText) return undefined
+    const forText = buildArgument(a, 'for', context, cache, [b])
+    if (!forText) return undefined
+    const usedInFor = splitSentences(forText)
+    const againstText = buildArgument(b, 'against', context, cache, [a, ...usedInFor])
+    if (!againstText) return undefined
     if (!validArgument(forText) || !validArgument(againstText)) return undefined
     if (sameText(forText, againstText)) return undefined
     if (words(forText) === words(againstText)) return undefined

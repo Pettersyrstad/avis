@@ -71,7 +71,7 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
       if (seen.has(key)) continue
       seen.add(key)
       topArticles.push(article)
-      if (topArticles.length >= 48) break outer
+      if (topArticles.length >= 65) break outer
     }
   }
   await bodies.schedule(topArticles)

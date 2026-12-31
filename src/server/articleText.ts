@@ -17,7 +17,10 @@ const maxImageCaptionLength = 180
 function cleanParagraph(inner: string) {
   const stripped = inner.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ')
   const decoded = decode(stripped)
-  return decoded.replace(/\s+/g, ' ').trim()
+  return decoded
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .trim()
 }
 
 function clampCaption(text: string) {

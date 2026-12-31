@@ -750,4 +750,30 @@ describe('extractArguments', () => {
       'Beboere ber om å lukke vinduene, og enda flere vil melde fra.',
     )
   })
+
+  it('finner for- og mot-argumenter i oppdretts-, skutesatsings- og parkeringsbøtesaker uten dupliserte setninger', () => {
+    const oppdrett = lagSak({
+      title: 'Fikk oppdrettsanlegg til jul',
+      description: 'Få oppdrettsklager fører frem.',
+      body: [
+        'I tre år har naboer og hyttefolk kjempet mot et kommende oppdrettsanlegg for kveite.',
+        'Mens noen har tatt til orde for vern av naturen, har andre tatt til orde for flere arbeidsplasser og verdiskapning i den lille kommunen.',
+        'I 2024 jobbet over 500 personer i havbruksnæringen i Hjelmeland.',
+      ],
+    })
+    const oArgs = extractArguments([oppdrett])
+    expect(oArgs).toBeDefined()
+    expect(oArgs!.for).toMatch(/arbeidsplasser/i)
+    expect(oArgs!.for).toMatch(/500/)
+    expect(oArgs!.against).toMatch(/vern av naturen/i)
+
+    const skuter = lagSak({
+      title: 'Sist kom 150 000. Nå kan skutene komme tilbake',
+      description: 'I 1997 fylte 80 seilskuter havna i Trondheim. Nå kan festen komme tilbake. Men det krever 14 millioner kroner utenfra.',
+    })
+    const sArgs = extractArguments([skuter])
+    expect(sArgs).toBeDefined()
+    expect(sArgs!.for).toMatch(/80 seilskuter/)
+    expect(sArgs!.against).toBe('Det krever 14 millioner kroner utenfra.')
+  })
 })
