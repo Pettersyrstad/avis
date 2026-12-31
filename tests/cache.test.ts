@@ -94,7 +94,12 @@ it('prøver kun feilede kilder på nytt etter et minutt', async () => {
   expect(store.status[0].error).toBeUndefined()
 })
 const group = { id: 'a', articles: [item(first[0])] }
-const summary: Summary = { title: 'Bro åpnet', points: ['Punkt en', 'Punkt to'], section: 'Norge' }
+const summary: Summary = {
+  title: 'Bro åpnet',
+  lead: 'Broen ble åpnet i dag.',
+  paragraphs: ['Broen er åpen for trafikk.', 'Arbeidet tok to år.'],
+  section: 'Norge',
+}
 const run = () => vi.fn(async () => new Map([['a', summary]]))
 it('sender ingenting uten nøkkel', async () => {
   const call = run()
@@ -175,4 +180,56 @@ it('husker en ny kilde etter at den første forsvinner fra RSS', async () => {
   await next.schedule([later])
   expect(next.lookup(later)).toEqual(summary)
   expect(call).toHaveBeenCalledOnce()
+})
+it('sender med inntil fire brødtekstavsnitt og maks 1400 tegn til modellen', async () => {
+  const long = 'Dette er et langt brødtekstavsnitt som beskriver saken i detalj. '.repeat(30)
+  const withBody = {
+    id: 'a',
+    articles: [
+      {
+        ...item(first[0]),
+        body: ['Første avsnitt om broen.', 'Andre avsnitt om broen.', 'Tredje avsnitt.', 'Fjerde avsnitt.', 'Femte avsnitt.', long],
+      },
+    ],
+  }
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify({ stories: [{ id: 'a', ...summary }] }) } }],
+    }),
+  )
+  await complete([withBody], 'test', request)
+  const payload = JSON.parse(request.mock.calls[0][1].body)
+  const sources = JSON.parse(payload.messages[1].content)
+  expect(sources[0].sources[0].body).toContain('Første avsnitt om broen.')
+  expect(sources[0].sources[0].body).toContain('Fjerde avsnitt.')
+  expect(sources[0].sources[0].body).not.toContain('Femte avsnitt.')
+  expect(sources[0].sources[0].body.length).toBeLessThanOrEqual(1400)
+})
+it('tar vare på arguments fra modellen i hurtiglageret', async () => {
+  const withArgs: Summary = {
+    ...summary,
+    arguments: {
+      for: 'Broen gjør hverdagen enklere for innbyggerne.',
+      against: 'Broen ble dyrere enn planlagt for kommunen.',
+    },
+  }
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify({ stories: [{ id: 'a', ...withArgs }] }) } }],
+    }),
+  )
+  const ai = summarizer('test', dir(), (groups, key) => complete(groups, key, request))
+  await ai.schedule([group])
+  expect(ai.lookup(group)).toEqual(withArgs)
+})
+it('sender tom body når artikkelen mangler brødtekst', async () => {
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify({ stories: [{ id: 'a', ...summary }] }) } }],
+    }),
+  )
+  await complete([group], 'test', request)
+  const payload = JSON.parse(request.mock.calls[0][1].body)
+  const sources = JSON.parse(payload.messages[1].content)
+  expect(sources[0].sources[0].body).toBe('')
 })

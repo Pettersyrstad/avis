@@ -4,10 +4,19 @@ import { inTrondheim } from '../core/neutralizer'
 import { feedStore } from './feeds'
 import { summarizer } from './ai'
 import { prepare, story } from './edition'
-import type { Edition } from '../core/types'
+import { bodyStore } from './articleText'
+import type { Article, Edition } from '../core/types'
 
 const store = feedStore()
 const ai = summarizer(process.env.DEEPSEEK_API_KEY?.trim())
+const bodies = bodyStore()
+const withBody = (group: { id: string; articles: Article[]; published?: number; score?: number }) => ({
+  ...group,
+  articles: group.articles.map((a) => {
+    const fetched = bodies.lookup(a)
+    return { ...a, body: fetched?.length ? fetched : a.body }
+  }),
+})
 const warm = () => store.refresh().catch(() => console.warn('Kunne ikke lagre RSS lokalt.'))
 void warm()
 setInterval(warm, 60_000).unref()
@@ -31,8 +40,14 @@ createServer(async (req, res) => {
         : groups
             .filter((g) => view !== 'local' || g.articles.some(inTrondheim))
             .sort((a, b) => b.published - a.published)
-    if (ai.status !== 'error' || refresh) void ai.schedule(selected.slice(0, view === 'all' ? 24 : 8))
-    const stories = groups.map((g) => story(g, ai))
+    void bodies.schedule(groups.slice(0, 18).flatMap((g) => g.articles))
+    if (ai.status !== 'error' || refresh)
+      void ai.schedule(
+        selected
+          .slice(0, view === 'all' ? 24 : 8)
+          .map(withBody),
+      )
+    const stories = groups.map((g) => story(g, ai, bodies.lookup))
     const feeds = store.status
     const data: Edition = {
       stories,

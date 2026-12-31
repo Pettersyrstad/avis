@@ -14,13 +14,20 @@ export interface Article {
   local: boolean
   category: string
   paywall: boolean
+  body?: string[]
 }
 export const sections = ['Viktig for deg', 'Norge', 'Trondheim', 'Verden'] as const
 export type Section = (typeof sections)[number]
+export interface Arguments {
+  for: string
+  against: string
+}
 export interface Summary {
   title: string
-  points: string[]
+  lead: string
+  paragraphs: string[]
   section: Section
+  arguments?: Arguments
 }
 export interface Story extends Summary {
   id: string

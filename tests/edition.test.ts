@@ -16,13 +16,53 @@ const article: Article = {
   paywall: false,
 }
 const params = new URLSearchParams()
-it('skjuler også NRK toppsaker med NRK-bryteren', () => {
-  expect(prepare([article], new URLSearchParams('off=nrk'))).toHaveLength(0)
+it('ignorerer off-parameteren for NRK toppsaker', () => {
+  expect(prepare([article], new URLSearchParams('off=nrk'))).toHaveLength(1)
 })
-it('slår av begge lokale strømmer uavhengig av NRK', () => {
-  const local = ['adressa', 'trondelag'].map((feedId) => ({ ...article, feedId, local: true }))
-  expect(prepare(local, new URLSearchParams('off=local'))).toHaveLength(0)
-  expect(prepare(local, new URLSearchParams('off=nrk'))).toHaveLength(1)
+it('ignorerer off-parameteren for alle lokale strømmer', () => {
+  const local = [
+    {
+      ...article,
+      title: 'Ny skole åpner på Byåsen',
+      description: 'Skolen ligger på Byåsen i Trondheim.',
+      feedId: 'adressa',
+      local: true,
+      url: 'https://adressa.no/a',
+    },
+    {
+      ...article,
+      title: 'Nytt sykehus åpner på Lade',
+      description: 'Sykehuset ligger på Lade i Trondheim.',
+      feedId: 'trondelag',
+      local: true,
+      url: 'https://nrk.no/trondelag',
+    },
+  ]
+  expect(prepare(local, new URLSearchParams('off=local'))).toHaveLength(2)
+  expect(prepare(local, new URLSearchParams('off=adressa,trondelag'))).toHaveLength(2)
+})
+it('ignorerer off-parameteren også når den lister alle kilder', () => {
+  const items = [
+    { ...article, title: 'Ny skole i Oslo', description: 'Skolen åpner mandag i Oslo.', feedId: 'nrk', local: false, url: 'https://nrk.no/1' },
+    { ...article, title: 'Ny skole i Bergen', description: 'Skolen åpner mandag i Bergen.', feedId: 'vg', local: false, url: 'https://vg.no/2', source: 'VG' },
+    { ...article, title: 'Ny skole i Tromsø', description: 'Skolen åpner mandag i Tromsø.', feedId: 'tv2', local: false, url: 'https://tv2.no/3', source: 'TV 2' },
+  ]
+  expect(prepare(items, new URLSearchParams('off=nrk,vg,tv2,local'))).toHaveLength(3)
+})
+it('beholder alle kilder selv om sport-parameteren står på', () => {
+  const items = [
+    article,
+    { ...article, title: 'Ny skole i Oslo', description: 'Skolen åpner mandag i Oslo.', feedId: 'vg', source: 'VG', url: 'https://vg.no/1' },
+  ]
+  expect(prepare(items, new URLSearchParams('sport=1'))).toHaveLength(2)
+})
+it('skjuler sport selv når sport-parameteren er satt', () => {
+  const sport = { ...article, title: 'Rosenborg vant 2-1', description: 'Kampen ble spilt søndag kveld.', category: 'Sport' }
+  expect(prepare([sport], new URLSearchParams('sport=1'))).toHaveLength(0)
+  expect(prepare([sport])).toHaveLength(0)
+})
+it('kan kalles uten params for bakoverkompatibilitet', () => {
+  expect(prepare([article])).toHaveLength(1)
 })
 it('viser også lokalsaker omtalt i nasjonale kilder', () => {
   expect(story(prepare([article], params)[0], summarizer()).local).toBe(true)
@@ -100,4 +140,52 @@ it('gir ferske norske saker plass i topp åtte uten å fjerne utenrikssaker', ()
   expect(sorted).toHaveLength(11)
   expect(sorted.slice(0, 8).filter((g) => g.articles[0].published > now - 6 * 60_000)).toHaveLength(3)
   expect(prepare(input.slice(0, 6), params, now)).toHaveLength(6)
+})
+it('fletter inn hentet brødtekst før localSummary', () => {
+  const item = {
+    ...article,
+    title: 'Ny skole åpner i Trondheim',
+    description: 'Den nye skolen åpner mandag.',
+  }
+  const body = [
+    'Skolen ligger i Midtbyen og har plass til 400 elever fra høsten av.',
+    'Rektoren sier at undervisningen starter klokken åtte mandag morgen.',
+  ]
+  const groups = prepare([item], params)
+  const withBody = story(groups[0], summarizer(), (a) => (a.url === item.url ? body : undefined))
+  expect(withBody.lead).toBe('Den nye skolen åpner mandag.')
+  expect(withBody.paragraphs.join(' ')).toContain('400 elever')
+  expect(withBody.paragraphs.join(' ')).toContain('Rektoren')
+  expect(withBody.ai).toBe(false)
+})
+it('bruker brødtekst som allerede ligger på artikkelen når bodyLookup ikke gir noe', () => {
+  const item = {
+    ...article,
+    title: 'Ny skole åpner i Trondheim',
+    description: 'Den nye skolen åpner mandag.',
+    body: ['Skolen ligger i Midtbyen og har plass til 400 elever fra høsten av.'],
+  }
+  const groups = prepare([item], params)
+  const storyWithoutLookup = story(groups[0], summarizer())
+  expect(storyWithoutLookup.paragraphs.join(' ')).toContain('400 elever')
+  const storyWithEmptyLookup = story(groups[0], summarizer(), () => undefined)
+  expect(storyWithEmptyLookup.paragraphs.join(' ')).toContain('400 elever')
+})
+it('foretrekker AI-sammendrag når det finnes', () => {
+  const summary = {
+    title: 'Ny skole åpner',
+    lead: 'Den nye skolen slår opp dørene mandag.',
+    paragraphs: ['Skolen har plass til 400 elever.'],
+    section: 'Trondheim' as const,
+  }
+  const fakeAi = {
+    lookup: () => summary,
+    schedule: async () => {},
+    status: 'active' as const,
+  }
+  const groups = prepare([article], params)
+  const result = story(groups[0], fakeAi as unknown as ReturnType<typeof summarizer>, () => ['Ubrukt brødtekst.'])
+  expect(result.title).toBe('Ny skole åpner')
+  expect(result.lead).toBe('Den nye skolen slår opp dørene mandag.')
+  expect(result.ai).toBe(true)
 })

@@ -1,6 +1,6 @@
 # Rolig Avis
 
-En lokal, reklamefri nyhetsoversikt for Norge, verden og Trondheim. **I dag** viser inntil åtte saker. **Trondheim** samler stedfestede lokalsaker. **Alle kilder** viser hele det filtrerte utvalget, nyeste først. Trykk på kildenavnet for å lese originalen. Bokmerker, tekststørrelse og kildevalg lagres i nettleseren.
+En lokal, reklamefri og 100 % objektiv dagsavis på bokmål for Trondheim og Norge, utformet som en minimalistisk papiravis. **Forsiden** viser dagens åtte viktigste saker med hovedoppslag i to spalter. **Trondheim** samler lokale saker. **Alle saker** viser hele det filtrerte utvalget, nyeste først. Alle kilder (NRK, VG, TV 2, NRK Trøndelag og Adresseavisen) er alltid med i bakgrunnen uten kildevalg, og lengre brødtekstavsnitt hentes fra åpne artikler. Saker med reell uenighet eller forslag viser korte, objektive argumenter **For** og **Mot**. Tekststørrelse (`A−` / `A+`) lagres lokalt i nettleseren.
 
 ## Start på PC eller Mac
 
@@ -15,11 +15,11 @@ npm start
 
 ## Valgfri DeepSeek
 
-Uten nøkkel behandles alt lokalt. For KI-oppsummering, kopier [.env.example](.env.example) til `.env`, fyll inn `DEEPSEEK_API_KEY` lokalt og start på nytt. Hold nøkkelen utenfor Git og bruk aldri prefikset `VITE_`. Status vises i innstillingene.
+Uten nøkkel behandles alt lokalt på rent bokmål. For KI-bearbeiding, kopier [.env.example](.env.example) til `.env`, fyll inn `DEEPSEEK_API_KEY` lokalt og start på nytt. Hold nøkkelen utenfor Git og bruk aldri prefikset `VITE_`.
 
-Med nøkkel sendes kilde, overskrift og et kort RSS-utdrag fra utvalgte saker til DeepSeek i grupper på opptil åtte. API-bruk kan koste penger. Standardvalget er `deepseek-chat` med overgang til `deepseek-flash` ved avvist modellnavn. Du kan velge Flash direkte med `DEEPSEEK_MODEL=deepseek-flash`. Se [DeepSeeks modelloversikt](https://api-docs.deepseek.com/quick_start/pricing/).
+Med nøkkel sendes kilde, overskrift, ingress og utdrag fra åpne artikler til DeepSeek i grupper på opptil åtte. API-bruk kan koste penger. Standardvalget er `deepseek-chat` med overgang til `deepseek-flash` ved avvist modellnavn. Du kan velge Flash direkte med `DEEPSEEK_MODEL=deepseek-flash`. Se [DeepSeeks modelloversikt](https://api-docs.deepseek.com/quick_start/pricing/).
 
-API-et på 127.0.0.1:5177 nås via `/api` på port 5176. RSS lagres i 15 minutter. «Oppdater nå» fornyer kildene. Behold `.cache/summaries.json` for å gjenbruke KI-svar. En forespørsel med usikker betalingsstatus gjentas ikke automatisk. Saker som får helt nye lenker uten overlapp kan bli oppfattet som nye.
+API-et på 127.0.0.1:5177 nås via `/api` på port 5176. RSS lagres i 15 minutter. Trykk på «Oppdatert»-knappen i navigasjonen for å hente ferske saker. Behold `.cache/summaries.json` for å gjenbruke KI-svar. En forespørsel med usikker betalingsstatus gjentas ikke automatisk. Saker som får helt nye lenker uten overlapp kan bli oppfattet som nye.
 
 ## Senere på iPhone
 

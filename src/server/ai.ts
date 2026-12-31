@@ -20,7 +20,12 @@ export async function complete(groups: Group[], key: string, request = fetch) {
           id,
           sources: articles
             .slice(0, 4)
-            .map((a) => ({ source: a.source, title: a.title, ingress: a.description.slice(0, 850) })),
+            .map((a) => ({
+              source: a.source,
+              title: a.title,
+              ingress: a.description.slice(0, 850),
+              body: (a.body ?? []).slice(0, 4).join(' ').slice(0, 1400),
+            })),
         })),
       ),
     },

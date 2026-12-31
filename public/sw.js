@@ -1,4 +1,4 @@
-const name = 'rolig-avis-3'
+const name = 'rolig-avis-4'
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -12,7 +12,6 @@ self.addEventListener('install', (event) => {
       await cache.addAll([
         ...new Set([
           '/manifest.webmanifest',
-          '/trondheim.svg',
           '/icon.svg',
           '/icon-180.png',
           '/icon-192.png',

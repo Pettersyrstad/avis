@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f8f6ed" />
+    <meta name="theme-color" content="#f6f4ee" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Rolig Avis" />
@@ -15,58 +15,53 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <header class="mast">
-      <div class="wrap skyline">
-        <div class="identity">
-          <h1>Rolig Avis<span>.</span></h1>
-          <time id="date"></time>
-        </div>
-        <div class="tools">
-          <div class="scale">
-            <button id="smaller" aria-label="Mindre tekst">A−</button
-            ><button id="larger" aria-label="Større tekst">A+</button>
+    <header class="masthead">
+      <div class="meta-strip">
+        <div class="wrap meta-strip__inner">
+          <div class="place">
+            <span class="place-city">Trondheim</span><span class="place-edition"> · Dagsutgave</span>
           </div>
-          <button id="open" aria-label="Innstillinger" aria-haspopup="dialog"></button>
+          <time id="date"></time>
+          <div class="scale" role="group" aria-label="Tekststørrelse">
+            <button id="smaller" type="button" aria-label="Mindre tekst">A−</button
+            ><button id="larger" type="button" aria-label="Større tekst">A+</button>
+          </div>
         </div>
+      </div>
+      <div class="wrap brand">
+        <h1>Rolig Avis</h1>
+        <p class="tagline">Uavhengig og objektiv dagsavis for Trondheim og Norge</p>
       </div>
     </header>
-    <div class="wrap">
-      <div class="bar">
-        <nav aria-label="Nyhetsoversikt">
-          <button data-view="today" aria-pressed="true">I dag</button>
-          <button data-view="local" aria-pressed="false">Trondheim</button>
-          <button data-view="all" aria-pressed="false">Alle kilder</button>
-        </nav>
-        <button id="sync" aria-label="Oppdater nå"><span>Henter saker</span></button>
-      </div>
+
+    <div class="wrap page">
+      <div class="double-rule" aria-hidden="true"></div>
+
+      <nav class="section-bar" aria-label="Nyhetsoversikt">
+        <div class="tabs" role="group" aria-label="Velg utgave">
+          <button type="button" data-view="today" aria-pressed="true">Forsiden</button>
+          <button type="button" data-view="local" aria-pressed="false">Trondheim</button>
+          <button type="button" data-view="all" aria-pressed="false">Alle saker</button>
+        </div>
+        <button id="sync" type="button">
+          <span class="sync-prefix">Oppdater</span>
+        </button>
+      </nav>
+
       <main>
-        <div class="edition">
-          <h2 id="heading">Dagens oversikt</h2>
-          <span id="count"></span>
+        <div class="edition-head">
+          <h2 id="heading">Forsiden</h2>
+          <span id="count" aria-live="polite"></span>
         </div>
         <p id="notice" role="status">Henter nyheter …</p>
-        <section id="stories" aria-labelledby="heading"></section>
-        <button id="more" hidden>Vis flere saker</button>
+        <section id="stories" data-view="today" aria-labelledby="heading"></section>
+        <button id="more" type="button" hidden>Vis flere saker</button>
       </main>
-      <footer><span>Rolig Avis</span><button id="top">Til toppen</button></footer>
+
+      <footer class="colophon">
+        <span class="footer-name">Rolig Avis</span>
+        <button id="top" type="button">Til toppen</button>
+      </footer>
     </div>
-    <dialog id="settings" aria-labelledby="settings-title">
-      <header>
-        <h2 id="settings-title">Innstillinger</h2>
-        <button id="close" aria-label="Lukk innstillinger"></button>
-      </header>
-      <fieldset>
-        <legend>Kilder</legend>
-        <label>NRK<input type="checkbox" role="switch" name="nrk" /></label>
-        <label>VG<input type="checkbox" role="switch" name="vg" /></label>
-        <label>TV 2<input type="checkbox" role="switch" name="tv2" /></label>
-        <label>Trondheim<input type="checkbox" role="switch" name="local" /></label>
-      </fieldset>
-      <label>Vis sport<input type="checkbox" role="switch" name="sport" /></label>
-      <label>Vis bare lagrede saker<input type="checkbox" role="switch" name="saved" /></label>
-      <p id="ai"></p>
-      <p id="health"></p>
-      <button id="refresh">Oppdater nå</button>
-    </dialog>
   </body>
 </html>

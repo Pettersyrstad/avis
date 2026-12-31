@@ -5,23 +5,20 @@ import { storyKey, type Group, type summarizer } from './ai'
 import type { Article, Story } from '../core/types'
 
 const hour = 3600_000
-export function prepare(articles: Article[], params: URLSearchParams, now = Date.now()) {
-  const disabled = params.get('off')?.split(',') ?? []
-  const sport = params.get('sport') === '1'
+// Alle kilder er alltid med, og sport holdes alltid utenfor dagsavisen.
+// Parameteren beholdes som valgfri for bakoverkompatibilitet.
+export function prepare(articles: Article[], _params?: URLSearchParams, now = Date.now()) {
   const eligible = [...articles]
     .sort((a, b) => Number(b.local) - Number(a.local))
-    .filter((a) => {
-      const group = a.local ? 'local' : a.feedId === 'topp' ? 'nrk' : a.feedId
-      return (
-        !disabled.includes(group) &&
+    .filter(
+      (a) =>
         now - a.published < 72 * hour &&
         cleanTitle(a.title) &&
-        !isNoise(a, sport) &&
+        !isNoise(a) &&
         (a.feedId !== 'adressa' ||
           inTrondheim(a) ||
-          /trøndelag|stjørdal|malvik|orkland|fosen/i.test(a.category + ' ' + a.title))
-      )
-    })
+          /trøndelag|stjørdal|malvik|orkland|fosen/i.test(a.category + ' ' + a.title)),
+    )
   const quality = (a: Article) =>
     Math.min(200, a.description.length) / 100 +
     (a.feedId === 'nrk' ? 1 : 0) -
@@ -69,15 +66,23 @@ export function prepare(articles: Article[], params: URLSearchParams, now = Date
   return [...front, ...remaining]
 }
 
-export function story(group: Group & { published: number }, ai: ReturnType<typeof summarizer>): Story {
+export function story(
+  group: Group & { published: number },
+  ai: ReturnType<typeof summarizer>,
+  bodyLookup?: (article: Article) => string[] | undefined,
+): Story {
   const { id, articles, published } = group
   const summary = ai.lookup(group)
+  const enriched = articles.map((article) => {
+    const fetched = bodyLookup?.(article)
+    return { ...article, body: fetched?.length ? fetched : (article.body ?? fetched) }
+  })
   const links: Story['links'] = []
   for (const { source, url, paywall, feedId } of articles) {
     if (!links.some((link) => link.source === source)) links.push({ source, url, paywall, feedId })
   }
   return {
-    ...(summary ?? localSummary(articles)),
+    ...(summary ?? localSummary(enriched)),
     id,
     published,
     links,
