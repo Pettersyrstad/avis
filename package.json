@@ -1,0 +1,28 @@
+{
+  "name": "rolig-avis",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "api": "tsx src/server/index.ts",
+    "audit": "tsx src/server/audit.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "fast-xml-parser": "^5.12.2",
+    "he": "^2.0.0"
+  },
+  "devDependencies": {
+    "@types/he": "^1.2.3",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}

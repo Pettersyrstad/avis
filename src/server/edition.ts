@@ -1,0 +1,72 @@
+import { clusterArticles, isNoise } from '../core/newsCurator'
+import { combineUpdates } from '../core/updates'
+import { cleanTitle, inTrondheim, localSummary } from '../core/neutralizer'
+import { storyKey, type Group, type summarizer } from './ai'
+import type { Article, Story } from '../core/types'
+
+const hour = 3600_000
+export function prepare(articles: Article[], params: URLSearchParams, now = Date.now()) {
+  const disabled = params.get('off')?.split(',') ?? []
+  const sport = params.get('sport') === '1'
+  const eligible = [...articles]
+    .sort((a, b) => Number(b.local) - Number(a.local))
+    .filter((a) => {
+      const group = a.local ? 'local' : a.feedId === 'topp' ? 'nrk' : a.feedId
+      return (
+        !disabled.includes(group) &&
+        now - a.published < 72 * hour &&
+        cleanTitle(a.title) &&
+        !isNoise(a, sport) &&
+        (a.feedId !== 'adressa' ||
+          inTrondheim(a) ||
+          /trøndelag|stjørdal|malvik|orkland|fosen/i.test(a.category + ' ' + a.title))
+      )
+    })
+  const quality = (a: Article) =>
+    Math.min(200, a.description.length) / 100 +
+    (a.feedId === 'nrk' ? 1 : 0) -
+    (a.paywall || a.feedId === 'adressa' ? 1 : 0) -
+    (/…$/.test(a.description) ? 1 : 0)
+  return combineUpdates(clusterArticles(eligible))
+    .filter((items) =>
+      items.some((a) => a.description.length > 15 && !/^saken oppdateres\.?$/i.test(a.description)),
+    )
+    .map((items) => {
+      const latest = Math.max(...items.map((a) => a.published))
+      const recent = items.filter((a) => latest - a.published <= 1.5 * hour)
+      const best = recent.sort((a, b) => quality(b) - quality(a) || b.published - a.published)[0]
+      const ordered = [best, ...items.filter((a) => a !== best).sort((a, b) => b.published - a.published)]
+      const breadth = new Set(items.map((a) => a.source.replace(' Trøndelag', ''))).size
+      const practical =
+        /trafikk|stengt|åpen igjen|tog |rente|strøm|helse|skole|kommune|regjering|forskning|våpenhvile|våpenkvile|kollektiv|farevarsel|fyrverkeri/i.test(
+          best.title + ' ' + best.category,
+        )
+      const score =
+        latest / hour +
+        (/åpen igjen|open att|togtrafikk|kollektiv|farevarsel/i.test(best.title) ? 6 : 0) +
+        Math.min(2, breadth - 1) * 3 +
+        (practical ? 5 : 0) +
+        (items.some(inTrondheim) ? 3 : 0) +
+        (best.description.length >= 100 ? 1 : 0) -
+        (/drept|døde|angrep|eksplosjon|død |vold|skutt|drap|skadet|skred/i.test(best.title) ? 3 : 0)
+      return { id: storyKey(best), articles: ordered, score, published: latest }
+    })
+    .sort((a, b) => b.score - a.score)
+}
+
+export function story(group: Group & { published: number }, ai: ReturnType<typeof summarizer>): Story {
+  const { id, articles, published } = group
+  const summary = ai.lookup(group)
+  const links: Story['links'] = []
+  for (const { source, url, paywall, feedId } of articles) {
+    if (!links.some((link) => link.source === source)) links.push({ source, url, paywall, feedId })
+  }
+  return {
+    ...(summary ?? localSummary(articles)),
+    id,
+    published,
+    links,
+    local: articles.some(inTrondheim),
+    ai: !!summary,
+  }
+}
