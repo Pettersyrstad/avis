@@ -528,9 +528,10 @@ async function load() {
   window.clearTimeout(poll)
   window.clearTimeout(retry)
 
-  // Prøv API-et først (både absolutt og relativ sti for undermappe-hosting),
-  // og fall så tilbake til den statiske utgaven på GitHub Pages.
-  const candidates = ['/api/news', './api/news', './edition.json']
+  // På statisk GitHub Pages-hosting hentes edition.json direkte uten 404 på /api/news.
+  // Lokalt og på Cloud Run prøves API-et først, med edition.json som fallback.
+  const staticHost = location.hostname.endsWith('.github.io')
+  const candidates = staticHost ? ['./edition.json'] : ['/api/news', './api/news', './edition.json']
   let result: FetchResult | undefined
   for (const url of candidates) {
     try {
