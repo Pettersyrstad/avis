@@ -800,6 +800,15 @@ article h3 {
   color: var(--muted);
 }
 
+.overlooked-summary {
+  flex-basis: 100%;
+  margin: -6px 0 10px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

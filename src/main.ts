@@ -54,6 +54,7 @@ interface WireEdition {
 
 interface OverlookedVM {
   title: string
+  summary: string
   source: string
   url: string
 }
@@ -201,8 +202,13 @@ function normalizeEdition(raw: unknown): EditionVM {
   const overlooked = Array.isArray(edition.overlooked)
     ? edition.overlooked
         .map((row) => {
-          const item = (row ?? {}) as { title?: unknown; source?: unknown; url?: unknown }
-          return { title: asString(item.title), source: asString(item.source), url: asString(item.url) }
+          const item = (row ?? {}) as { title?: unknown; summary?: unknown; source?: unknown; url?: unknown }
+          return {
+            title: asString(item.title),
+            summary: asString(item.summary),
+            source: asString(item.source),
+            url: asString(item.url),
+          }
         })
         .filter((item) => item.title && item.url)
     : []
@@ -482,7 +488,7 @@ function partition(stories: StoryVM[]): Paper {
   // Prioriter alltid fulle, lange avisartikler fremfor korte 1-setnings-stubber.
   const fullStories = stories.filter((s) => !isStub(s))
   const pool = fullStories.length >= 12 ? fullStories : stories
-  const top = pool.slice(0, 5)
+  const top = pool.slice(0, 6)
   const used = new Set(top.map((s) => s.id))
 
   const trondheim: StoryVM[] = []
@@ -499,9 +505,9 @@ function partition(stories: StoryVM[]): Paper {
 
   return {
     top,
-    trondheim: preferFull(trondheim, 16),
-    norge: preferFull(norge, 14),
-    verden: preferFull(verden, 14),
+    trondheim: preferFull(trondheim, 20),
+    norge: preferFull(norge, 18),
+    verden: preferFull(verden, 18),
   }
 }
 
@@ -563,6 +569,7 @@ function render() {
           a.target = '_blank'
           a.rel = 'noopener noreferrer'
           li.append(a, el('span', 'overlooked-source', ' · ' + item.source))
+          if (item.summary) li.append(el('p', 'overlooked-summary', item.summary))
           return li
         }),
       )

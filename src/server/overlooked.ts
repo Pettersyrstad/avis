@@ -30,6 +30,9 @@ const stop = new Set(
   ),
 )
 
+const skipPattern =
+  /\b(?:watch|listen|podcast|quiz|in pictures|live updates|nfl|nba|mlb|nhl|soccer|football|tennis|golf|cricket|box office|oscar|grammy|suns|knicks|thunder|heat|nets|kings|lakers|celtics|warriors|nuggets|timberwolves|bucks|bulls|clippers|spurs|mavs|rockets|scoring|scores \d+|straight win|playoffs|touchdown|quarterback|revenge vs|senate election results|celebrity|actor|actress|album|movie|concert)\b/i
+
 function wordsOf(text: string): Set<string> {
   return new Set(
     (text.toLowerCase().match(/[a-zæøå]{4,}/gi) ?? []).filter((w) => !stop.has(w)),
@@ -37,68 +40,123 @@ function wordsOf(text: string): Set<string> {
 }
 
 function stripAgencySuffix(title: string): string {
-  return title.replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press)\s*$/i, '').trim()
+  return title
+    .replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press|[A-Z][A-Za-z .]{2,28})\s*$/, '')
+    .trim()
 }
 
-async function translateHeadlines(
-  items: OverlookedItem[],
+async function translateFree(text: string, request = fetch): Promise<string> {
+  try {
+    const res = await request(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=no&dt=t&q=${encodeURIComponent(text)}`,
+      { signal: AbortSignal.timeout(5000) },
+    )
+    if (!res.ok) return text
+    const json = (await res.json()) as unknown
+    if (!Array.isArray(json) || !Array.isArray(json[0])) return text
+    const joined = (json[0] as unknown[])
+      .map((part) => (Array.isArray(part) && typeof part[0] === 'string' ? part[0] : ''))
+      .join('')
+      .trim()
+    return joined ? toBokmal(joined) : text
+  } catch {
+    return text
+  }
+}
+
+function shortContextFor(titleEn: string): string {
+  const t = titleEn.toLowerCase()
+  if (/bankrupt|court|ruling|judge|lawsuit|antitrust|fine|eu\b|regulator/.test(t))
+    return 'Viktig retts- eller økonomiavgjørelse som får følger internasjonalt.'
+  if (/export|economy|inflation|rate|trade|tariff|bank|market|oil|gas|energy/.test(t))
+    return 'Utvikling i verdensøkonomien, handel eller energi.'
+  if (/cyber|hack|vulnerab|security|data|privacy|ai\b|chip|semiconductor|tech/.test(t))
+    return 'Sikkerhets- eller teknologinyhet med internasjonal betydning.'
+  if (/border|migra|asylum|visa|election|parliament|government|minister|policy|protest/.test(t))
+    return 'Politisk beslutning eller utvikling som får lite plass i norske medier.'
+  if (/fire|quake|flood|storm|crash|disaster|emergency/.test(t))
+    return 'Alvorlig internasjonal hendelse utenfor norske hovedoppslag.'
+  return 'Internasjonal nyhet fra nyhetsbyrå som ikke er på norske forsider i dag.'
+}
+
+async function translateAndSummarize(
+  items: { title: string; description: string; source: string; url: string }[],
   request = fetch,
 ): Promise<OverlookedItem[]> {
+  if (!items.length) return []
   const { key, provider } = aiSettings()
-  if (!key || !items.length) return items
-  const prompt = `Oversett disse internasjonale nyhetsoverskriftene fra Reuters/AP til korte, nøkterne og lettleselige norske bokmål-overskrifter uten klikkagn. Svar kun med JSON: {"titles":["..."]}.`
-  const input = JSON.stringify(items.map((i) => i.title))
-  try {
-    let raw: string | undefined
-    if (provider === 'gemini') {
-      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
-      const res = await request(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-        {
+  if (key) {
+    const prompt = `Du oversetter internasjonale nyheter fra Reuters/AP til rent, enkelt norsk bokmål for en dagsavis.
+For hver sak: lag en kort, nøktern norsk overskrift (title) og én superkort setning på maks 115 tegn (summary) som forklarer kjernen i saken enkelt.
+Svar kun med JSON: {"items":[{"title":"...","summary":"..."}]}.`
+    const input = JSON.stringify(items.map((i) => ({ title: i.title, lead: i.description.slice(0, 220) })))
+    try {
+      let raw: string | undefined
+      if (provider === 'gemini') {
+        const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+        const res = await request(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            signal: AbortSignal.timeout(18000),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: prompt }] },
+              contents: [{ role: 'user', parts: [{ text: input }] }],
+              generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+            }),
+          },
+        )
+        if (res.ok) raw = (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text
+      } else {
+        const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat'
+        const res = await request('https://api.deepseek.com/chat/completions', {
           method: 'POST',
           signal: AbortSignal.timeout(18000),
-          headers: { 'Content-Type': 'application/json' },
+          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: prompt }] },
-            contents: [{ role: 'user', parts: [{ text: input }] }],
-            generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+            model,
+            messages: [
+              { role: 'system', content: prompt },
+              { role: 'user', content: input },
+            ],
+            temperature: 0,
+            response_format: { type: 'json_object' },
           }),
-        },
-      )
-      if (res.ok) raw = (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text
-    } else {
-      const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat'
-      const res = await request('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        signal: AbortSignal.timeout(18000),
-        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: prompt },
-            { role: 'user', content: input },
-          ],
-          temperature: 0,
-          response_format: { type: 'json_object' },
-        }),
-      })
-      if (res.ok) raw = (await res.json())?.choices?.[0]?.message?.content
+        })
+        if (res.ok) raw = (await res.json())?.choices?.[0]?.message?.content
+      }
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed?.items) && parsed.items.length === items.length) {
+          return items.map((item, i) => ({
+            title:
+              typeof parsed.items[i]?.title === 'string' && parsed.items[i].title.trim()
+                ? toBokmal(parsed.items[i].title.trim())
+                : item.title,
+            summary:
+              typeof parsed.items[i]?.summary === 'string' && parsed.items[i].summary.trim()
+                ? toBokmal(parsed.items[i].summary.trim()).slice(0, 140)
+                : shortContextFor(item.title),
+            source: item.source,
+            url: item.url,
+          }))
+        }
+      }
+    } catch {
+      /* Fall tilbake til gratis oversettelse under. */
     }
-    if (!raw) return items
-    const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed?.titles) && parsed.titles.length === items.length) {
-      return items.map((item, i) => ({
-        ...item,
-        title:
-          typeof parsed.titles[i] === 'string' && parsed.titles[i].trim()
-            ? toBokmal(parsed.titles[i].trim())
-            : item.title,
-      }))
-    }
-  } catch {
-    return items
   }
-  return items
+
+  // Gratis, nøkkelfri norsk oversettelse som alltid fungerer i GitHub Actions og lokalt.
+  return Promise.all(
+    items.map(async (item) => ({
+      title: await translateFree(item.title, request),
+      summary: shortContextFor(item.title),
+      source: item.source,
+      url: item.url,
+    })),
+  )
 }
 
 export async function fetchOverlooked(
@@ -130,29 +188,26 @@ export async function fetchOverlooked(
   }
   pool.sort((a, b) => b.published - a.published)
 
-  const ignored: OverlookedItem[] = []
+  const ignored: { title: string; description: string; source: string; url: string }[] = []
   const seen = new Set<string>()
   for (const a of pool) {
     const clean = stripAgencySuffix(a.title)
-    if (
-      !clean ||
-      /\b(?:watch|listen|podcast|quiz|in pictures|live updates|nfl|nba|mlb|nhl|soccer|football|tennis|golf|cricket|box office|oscar|grammy|suns|knicks|thunder|heat|nets|kings|lakers|celtics|warriors|scoring|straight win|playoffs|touchdown|quarterback|senate election results)\b/i.test(
-        clean,
-      )
-    )
-      continue
+    if (!clean || skipPattern.test(clean)) continue
     const key = clean.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
     const tokens = [...wordsOf(clean)]
     if (tokens.length < 2) continue
+    // Unngå også duplikater innbyrdes i listen (f.eks. to saker om samme sveitsiske barbrann).
+    if (ignored.some((prev) => tokens.filter((t) => prev.title.toLowerCase().includes(t)).length >= 2))
+      continue
     const hits = tokens.filter((t) => coveredText.includes(t)).length
     if (hits >= 2) continue
-    ignored.push({ title: clean, source: a.source, url: a.url })
+    ignored.push({ title: clean, description: a.description, source: a.source, url: a.url })
     if (ignored.length >= 6) break
   }
 
-  const translated = await translateHeadlines(ignored, request)
+  const translated = await translateAndSummarize(ignored, request)
   cache.value = { fetched: now(), items: translated }
   try {
     cache.save()

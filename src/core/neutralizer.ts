@@ -8,7 +8,7 @@ Bruk utelukkende fakta i kildene og allment kjent, ukontroversiell bakgrunnskont
 Lag en rolig, presis avisoverskrift (title) uten utropstegn, versaler, KRISESJEKK, SJOKK eller RASER.
 Lag en tydelig avis-ingress (lead, 1–2 setninger) og 4–7 grundige, sammenhengende brødtekstavsnitt (paragraphs) i klassisk avisstil, ikke kulepunkter. Hvert avsnitt skal være 2–5 hele setninger og gjengi konkrete fakta, tall, bakgrunn og hva partene sier – aldri fylltekst eller oppramsing.
 arguments: Inkluder "arguments":{"for":"...","against":"..."} KUN på viktige problemstillinger – særlig verdenspolitikk og krig/konflikt, KI og innovasjon, og store politiske/lokale vedtak. Hold argumentene 100 % konkrete til DENNE hendelsen/diskusjonen: ALDRI bland inn kumulative totaltall fra hele krigen (f.eks. «over 65 000 drept») som om det gjaldt dagens hendelse, ALDRI gammel start-historikk, og ALDRI bare gjenta ingressen. Gi konkrete, objektive perspektiver fra BEGGE sider (1–2 hele setninger, 60–360 tegn per side). Ved folkerettsspørsmål, vis til konkrete regler (f.eks. FN-paktens art. 2(4) og art. 51) og reell håndhevingspraksis. IKKE lag argumenter på trivielle menings- eller hverdagssaker eller rene hendelsesnyheter – sett da "arguments": null.
-factNote: Valgfri kort, nøktern merknad (maks 300 tegn, ellers null) KUN hvis en kilde vinkler skjevt, tolker intensjon (f.eks. forhandlingsstrategi fremstilt som «vennskap»), tar tall ut av kontekst, mangler uavhengig verifisering i krigssoner, eller bruker juridiske påstander uten konkret paragraf og praksis.
+factNote: Valgfri kort, nøktern merknad (maks 300 tegn, ellers null) skrevet på klart, enkelt og verdig bokmål (unngå tungt jurist- eller kansellispråk). Bruk KUN hvis en kilde vinkler skjevt, tolker intensjon (f.eks. fremstiller forhandlingsstrategi som «vennskap»), tar tall ut av kontekst, mangler uavhengig kontroll i krigssoner, bygger på én enkelt meningsmåling, eller påstår regelbrudd uten å vise til konkrete regler og faktisk praksis.
 Velg én seksjon: Viktig for deg, Norge, Trondheim eller Verden.
 Svar kun med JSON i formatet {"stories":[{"id":"...","title":"...","lead":"...","paragraphs":["...","..."],"section":"Norge","arguments":null,"factNote":null}]}.`
 
@@ -749,23 +749,26 @@ function extractFactNote(articles: Article[], title: string): string | undefined
   const full = toBokmal(articles.flatMap((a) => [a.title, a.description, ...(a.body ?? [])]).join(' '))
   const outlets = [...new Set(articles.map((a) => a.source))]
   const singleOutlet = outlets.length === 1 ? outlets[0] : undefined
-  if (/\b(?:vennligere mot|blir.*venn|stadig vennligere|varme(?:re)? forhold|flørter med)\b/i.test(title)) {
-    return `${singleOutlet ? singleOutlet + ' tolker' : 'Overskriften tolker'} intensjon i et politisk utspill. Slike signaler kan like gjerne være forhandlingsstrategi eller taktikk som et varig kursbytte.`
-  }
-  if (
-    /\b(?:gaza|gazastripen|israel|hamas)\b/i.test(full) &&
-    /\b(?:drept|luftangrep|terrorister|lokale redningsmyndigheter)\b/i.test(full)
-  ) {
-    return 'Begge parter i Gaza-konflikten har sterke interesser i hvordan hendelser fremstilles. Tall på drepte og opplysninger om hvem som ble rammet kommer fra partene selv (israelsk militære og lokale myndigheter i Gaza) og er sjelden uavhengig verifisert på bakken.'
+  if (/\b(?:vennligere mot|blir.*venn|stadig vennligere|varme(?:re)? forhold|flørter med|elsker|hater)\b/i.test(title)) {
+    return `${singleOutlet ? singleOutlet + ' tolker' : 'Overskriften tolker'} motiver bak et politisk utspill. Slike signaler kan like gjerne være forhandlingsstrategi eller taktikk som et varig kursbytte.`
   }
   if (/\b(?:bryter .* folkeretten|brudd på folkeretten|folkerettsbrudd)\b/i.test(full)) {
-    return 'FN-paktens artikkel 2(4) forbyr maktbruk mot andre stater, mens artikkel 51 åpner for selvforsvar. Folkeretten har ingen overnasjonal politimyndighet, og stormakter påberoper seg rutinemessig selvforsvar eller sikkerhetsunntak i nesten alle konflikter. Juridiske anklager må derfor vurderes opp mot konkrete paragrafer og faktisk håndhevingspraksis.'
+    return 'FN-reglene forbyr i utgangspunktet maktbruk mot andre land (artikkel 2), men tillater selvforsvar (artikkel 51). I praksis finnes det ikke noe internasjonalt politi som håndhever reglene, og stormakter viser nesten alltid til selvforsvar eller sikkerhet når de griper inn. Slike anklager må derfor vurderes både ut fra reglene og hvordan de faktisk brukes i praksis.'
+  }
+  if (
+    /\b(?:gaza|gazastripen|israel|hamas|ukraina|russland|sudan|syria|jemen|iran|libanon)\b/i.test(full) &&
+    /\b(?:drept|luftangrep|terrorister|lokale redningsmyndigheter|bombeangrep|missil|droneangrep|artilleri)\b/i.test(full)
+  ) {
+    return 'Begge parter i pågående konflikter har sterke interesser i hvordan hendelser fremstilles. Tall på drepte og opplysninger om hvem som ble rammet kommer ofte fra partene selv og er sjelden uavhengig kontrollert på bakken.'
   }
   if (
     /\b(?:etterretning|anonyme kilder|ikke bekreftet|ubekreftede)\b/i.test(full) &&
-    /\b(?:iran|cuba|usa|trump|russland|ukraina|kina)\b/i.test(full)
+    /\b(?:iran|cuba|usa|trump|russland|ukraina|kina|israel|nato|eu)\b/i.test(full)
   ) {
-    return 'Saken bygger delvis på anonyme eller ubekreftede etterretningsopplysninger. Partene gir motstridende fremstillinger.'
+    return 'Saken bygger helt eller delvis på anonyme eller ubekreftede opplysninger. Partene gir motstridende fremstillinger, og påstandene kan ikke kontrolleres uavhengig.'
+  }
+  if (/\b(?:meningsmåling|spørreundersøkelse|norstat|kantar|respons analyse|ipsos)\b/i.test(full)) {
+    return 'Tallene bygger på én enkelt spørreundersøkelse. Svarene avhenger ofte av hvordan spørsmålet er stilt og har alltid en feilmargin.'
   }
   return undefined
 }

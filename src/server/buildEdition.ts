@@ -75,7 +75,7 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
       if (seen.has(key)) continue
       seen.add(key)
       topArticles.push(article)
-      if (topArticles.length >= 80) return true
+      if (topArticles.length >= 100) return true
     }
     return false
   }
@@ -86,6 +86,7 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
   for (const group of groups) {
     if (addOpen(group)) break
   }
+  await bodies.schedule(topArticles)
   await bodies.schedule(topArticles)
   await bodies.schedule(topArticles)
 

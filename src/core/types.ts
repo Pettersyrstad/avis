@@ -44,6 +44,7 @@ export interface Story extends Summary {
 }
 export interface OverlookedItem {
   title: string
+  summary?: string
   source: string
   url: string
 }
