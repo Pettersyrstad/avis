@@ -1,5 +1,5 @@
 import { parseFeed } from './parser'
-import { aiSettings } from './ai'
+import { aiSettings, resolveGeminiModel } from './ai'
 import { disk } from './cache'
 import { toBokmal } from '../core/bokmal'
 import type { Article, Feed, OverlookedItem } from '../core/types'
@@ -104,7 +104,7 @@ Svar kun med JSON: {"items":[{"title":"...","points":["...","..."]}]}.`
     try {
       let raw: string | undefined
       if (provider === 'gemini') {
-        const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+        const model = await resolveGeminiModel(key, request)
         const res = await request(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
           {

@@ -41,13 +41,44 @@ const sourcePayload = (groups: Group[]) =>
     })),
   )
 
+let discoveredGeminiModel: string | undefined
+
+export async function resolveGeminiModel(key: string, request: typeof fetch = fetch): Promise<string> {
+  if (process.env.GEMINI_MODEL) return process.env.GEMINI_MODEL
+  if (discoveredGeminiModel) return discoveredGeminiModel
+  try {
+    const res = await request(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+      { signal: AbortSignal.timeout(10000) },
+    )
+    if (res.ok) {
+      const json = (await res.json()) as { models?: { name?: string; supportedGenerationMethods?: string[] }[] }
+      const models = (json.models ?? [])
+        .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+        .map((m) => (m.name ?? '').replace(/^models\//, ''))
+      const flash =
+        models.find((m) => /^gemini-.*flash-latest$/i.test(m)) ??
+        models.filter((m) => /^gemini-[\d.]+-flash/i.test(m) && !/image|audio|tts|live|thinking/i.test(m)).sort().pop() ??
+        models.find((m) => /flash/i.test(m) && !/image|audio|tts|live/i.test(m)) ??
+        models[0]
+      if (flash) {
+        discoveredGeminiModel = flash
+        return flash
+      }
+    }
+  } catch {
+    /* Fall tilbake til standardnavn. */
+  }
+  return 'gemini-2.5-flash'
+}
+
 async function completeGemini(
   groups: Group[],
   key: string,
   userContent: string,
   request: typeof fetch,
 ): Promise<Map<string, Summary>> {
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+  let model = process.env.GEMINI_MODEL || discoveredGeminiModel || 'gemini-2.5-flash'
   const send = (name: string) =>
     request(
       `https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent?key=${encodeURIComponent(key)}`,
@@ -64,12 +95,16 @@ async function completeGemini(
     )
   let response = await send(model)
   if (!process.env.GEMINI_MODEL && response.status === 404) {
-    response = await send('gemini-2.5-flash-lite')
-    if (response.status === 404) response = await send('gemini-2.0-flash')
+    discoveredGeminiModel = undefined
+    const next = await resolveGeminiModel(key, request)
+    if (next && next !== model) {
+      model = next
+      response = await send(model)
+    }
   }
   if (!response.ok) {
     const detail = await response.clone().text().catch(() => '')
-    console.warn(`AI (gemini/${model}) HTTP ${response.status}: ${detail.slice(0, 180)}`)
+    console.warn(`AI (gemini/${model}) HTTP ${response.status}: ${detail.replace(/\s+/g, ' ').slice(0, 220)}`)
   }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('Gemini HTTP ' + response.status)

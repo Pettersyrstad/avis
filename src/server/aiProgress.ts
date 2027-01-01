@@ -2,7 +2,7 @@ import { parseFeed } from './parser'
 import { extractArticleMeta, isPlaceholderImage } from './articleText'
 import { toBokmal } from '../core/bokmal'
 import { cleanTitle } from '../core/neutralizer'
-import { aiSettings } from './ai'
+import { aiSettings, resolveGeminiModel } from './ai'
 import { disk } from './cache'
 import type { Article, Feed, Story } from '../core/types'
 
@@ -54,7 +54,7 @@ Svar kun med JSON: {"title":"...","lead":"...","paragraphs":["...","...","..."]}
   try {
     let raw: string | undefined
     if (provider === 'gemini') {
-      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+      const model = await resolveGeminiModel(key, request)
       const res = await request(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
         {
