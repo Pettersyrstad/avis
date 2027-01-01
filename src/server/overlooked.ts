@@ -105,19 +105,22 @@ Svar kun med JSON: {"items":[{"title":"...","points":["...","..."]}]}.`
       let raw: string | undefined
       if (provider === 'gemini') {
         const model = await resolveGeminiModel(key, request)
-        const res = await request(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: 'POST',
-            signal: AbortSignal.timeout(18000),
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: prompt }] },
-              contents: [{ role: 'user', parts: [{ text: input }] }],
-              generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-            }),
-          },
-        )
+        const call = (name: string) =>
+          request(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent?key=${encodeURIComponent(key)}`,
+            {
+              method: 'POST',
+              signal: AbortSignal.timeout(18000),
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: prompt }] },
+                contents: [{ role: 'user', parts: [{ text: input }] }],
+                generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+              }),
+            },
+          )
+        let res = await call(model)
+        if (res.status === 503 || res.status === 429) res = await call('gemini-flash-lite-latest')
         if (res.ok) raw = (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text
       } else {
         const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat'

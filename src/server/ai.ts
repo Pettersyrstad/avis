@@ -102,6 +102,13 @@ async function completeGemini(
       response = await send(model)
     }
   }
+  if (!process.env.GEMINI_MODEL && (response.status === 503 || response.status === 429)) {
+    const lite = 'gemini-flash-lite-latest'
+    if (model !== lite) {
+      model = lite
+      response = await send(model)
+    }
+  }
   if (!response.ok) {
     const detail = await response.clone().text().catch(() => '')
     console.warn(`AI (gemini/${model}) HTTP ${response.status}: ${detail.replace(/\s+/g, ' ').slice(0, 220)}`)
