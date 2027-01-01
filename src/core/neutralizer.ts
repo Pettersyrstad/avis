@@ -770,6 +770,23 @@ function extractFactNote(articles: Article[], title: string): string | undefined
   if (/\b(?:meningsmåling|spørreundersøkelse|norstat|kantar|respons analyse|ipsos)\b/i.test(full)) {
     return 'Tallene bygger på én enkelt spørreundersøkelse. Svarene avhenger ofte av hvordan spørsmålet er stilt og har alltid en feilmargin.'
   }
+  if (
+    /\b(?:mener\b|urovekkende signaler|slår tilbake|kan bety|ekspert(?:er|ene)? mener|analytiker(?:e|ne)? mener)\b/i.test(
+      title + ' ' + full.slice(0, 300),
+    ) &&
+    /\b(?:usa|trump|kina|midtøsten|israel|gaza|iran|cuba|russland|ukraina|nato|eu|politikk|regjering|storting)\b/i.test(
+      full,
+    )
+  ) {
+    return 'Saken gjengir vurderinger fra utvalgte eksperter eller redaksjonen, ikke fastslåtte fakta. Politiske utspill – særlig rundt USA, Kina og Midtøsten – tolkes ofte ulikt og kan like gjerne være forhandlingstaktikk.'
+  }
+  if (
+    /\b(?:usa|trump|kina|midtøsten|israel|gaza|iran|cuba|russland|ukraina|nato|eu|regjeringen|stortinget|politikk|samfunnsdebatt)\b/i.test(
+      title + ' ' + full.slice(0, 260),
+    )
+  ) {
+    return 'Storpolitiske saker og samfunnsdebatter har ofte flere motstridende interesser. Vurder både hva kildene faktisk dokumenterer og hvilke parter som ikke kommer til orde.'
+  }
   return undefined
 }
 

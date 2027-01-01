@@ -41,7 +41,21 @@ function wordsOf(text: string): Set<string> {
 
 function stripAgencySuffix(title: string): string {
   return title
-    .replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press|[A-Z][A-Za-z .]{2,28})\s*$/, '')
+    .replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press|1News|Deccan Chronicle|[A-Z0-9][A-Za-z0-9 .]{1,28})\s*$/, '')
+    .trim()
+}
+
+function polishNorwegianTranslation(text: string): string {
+  return toBokmal(text)
+    .replace(/\bAI\b/g, 'KI')
+    .replace(/\bAI-/g, 'KI-')
+    .replace(/\braser mot våpen\b/gi, 'prøver raskt å utnytte')
+    .replace(/\bvaktmestersjef\b/gi, 'midlertidig leder')
+    .replace(/\bpå KI-boom\b/gi, 'drevet av kraftig KI-vekst')
+    .replace(/\ber det beste året på\b/gi, 'når sitt høyeste nivå på')
+    .replace(/\bforblir fastlåst\b/gi, 'ikke blir enige')
+    .replace(/\b(?:sier|melder)\s+forskere\b/gi, 'ifølge forskere')
+    .replace(/\s+/g, ' ')
     .trim()
 }
 
@@ -58,7 +72,7 @@ async function translateFree(text: string, request = fetch): Promise<string> {
       .map((part) => (Array.isArray(part) && typeof part[0] === 'string' ? part[0] : ''))
       .join('')
       .trim()
-    return joined ? toBokmal(joined) : text
+    return joined ? polishNorwegianTranslation(joined) : text
   } catch {
     return text
   }
