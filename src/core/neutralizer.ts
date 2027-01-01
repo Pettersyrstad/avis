@@ -771,21 +771,21 @@ function extractFactNote(articles: Article[], title: string): string | undefined
     return 'Tallene bygger på én enkelt spørreundersøkelse. Svarene avhenger ofte av hvordan spørsmålet er stilt og har alltid en feilmargin.'
   }
   if (
-    /\b(?:mener\b|urovekkende signaler|slår tilbake|kan bety|ekspert(?:er|ene)? mener|analytiker(?:e|ne)? mener)\b/i.test(
-      title + ' ' + full.slice(0, 300),
+    /\b(?:mener\b|urovekkende signaler|slår tilbake|kan bety|ekspert(?:er|ene)? mener|analytiker(?:e|ne)? mener|advarer|kritiserer)\b/i.test(
+      title + ' ' + full.slice(0, 500),
     ) &&
-    /\b(?:usa|trump|kina|midtøsten|israel|gaza|iran|cuba|russland|ukraina|nato|eu|politikk|regjering|storting)\b/i.test(
+    /\b(?:usa|trump|rubio|vance|det hvite hus|kongressen|senatet|pentagon|kina|midtøsten|israel|gaza|iran|cuba|russland|ukraina|nato|eu|politikk|regjering\w*|storting\w*|president\w*|utenriksminister\w*|statsminister\w*|toll|sanksjoner)\b/i.test(
       full,
     )
   ) {
-    return 'Saken gjengir vurderinger fra utvalgte eksperter eller redaksjonen, ikke fastslåtte fakta. Politiske utspill – særlig rundt USA, Kina og Midtøsten – tolkes ofte ulikt og kan like gjerne være forhandlingstaktikk.'
+    return 'Saken gjengir vurderinger fra utvalgte kilder, eksperter eller redaksjonen, ikke fastslåtte fakta. Politiske utspill – særlig rundt USA, Kina og Midtøsten – tolkes ofte ulikt og kan like gjerne være forhandlingstaktikk.'
   }
   if (
-    /\b(?:usa|trump|kina|midtøsten|israel|gaza|iran|cuba|russland|ukraina|nato|eu|regjeringen|stortinget|politikk|samfunnsdebatt)\b/i.test(
-      title + ' ' + full.slice(0, 260),
+    /\b(?:usa|trump|rubio|vance|det hvite hus|kongressen|senatet|pentagon|kina|midtøsten|israel|gaza|iran|cuba|russland|ukraina|nato|eu|regjeringen|stortinget|politikk|samfunnsdebatt|utenriksminister|statsminister|toll|handelskrig|sanksjoner|demokratene|republikanerne|opposisjonen|arbeiderpartiet|høyre|frp|bystyret)\b/i.test(
+      title + ' ' + full.slice(0, 800),
     )
   ) {
-    return 'Storpolitiske saker og samfunnsdebatter har ofte flere motstridende interesser. Vurder både hva kildene faktisk dokumenterer og hvilke parter som ikke kommer til orde.'
+    return 'Politiske saker og samfunnsdebatter har som regel flere motstridende interesser og tolkninger. Vurder både hva kildene faktisk dokumenterer og hvilke parter som ikke kommer til orde i artikkelen.'
   }
   return undefined
 }

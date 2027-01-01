@@ -78,19 +78,13 @@ async function translateFree(text: string, request = fetch): Promise<string> {
   }
 }
 
-function shortContextFor(titleEn: string): string {
-  const t = titleEn.toLowerCase()
-  if (/bankrupt|court|ruling|judge|lawsuit|antitrust|fine|eu\b|regulator/.test(t))
-    return 'Viktig retts- eller økonomiavgjørelse som får følger internasjonalt.'
-  if (/export|economy|inflation|rate|trade|tariff|bank|market|oil|gas|energy/.test(t))
-    return 'Utvikling i verdensøkonomien, handel eller energi.'
-  if (/cyber|hack|vulnerab|security|data|privacy|ai\b|chip|semiconductor|tech/.test(t))
-    return 'Sikkerhets- eller teknologinyhet med internasjonal betydning.'
-  if (/border|migra|asylum|visa|election|parliament|government|minister|policy|protest/.test(t))
-    return 'Politisk beslutning eller utvikling som får lite plass i norske medier.'
-  if (/fire|quake|flood|storm|crash|disaster|emergency/.test(t))
-    return 'Alvorlig internasjonal hendelse utenfor norske hovedoppslag.'
-  return 'Internasjonal nyhet fra nyhetsbyrå som ikke er på norske forsider i dag.'
+function cleanLeadSnippet(description: string, titleEn: string): string {
+  const cleaned = description
+    .replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press|1News|Deccan Chronicle)\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned || cleaned.toLowerCase().startsWith(titleEn.toLowerCase().slice(0, 28))) return ''
+  return cleaned.slice(0, 180)
 }
 
 async function translateAndSummarize(
@@ -150,8 +144,8 @@ Svar kun med JSON: {"items":[{"title":"...","summary":"..."}]}.`
                 : item.title,
             summary:
               typeof parsed.items[i]?.summary === 'string' && parsed.items[i].summary.trim()
-                ? toBokmal(parsed.items[i].summary.trim()).slice(0, 140)
-                : shortContextFor(item.title),
+                ? toBokmal(parsed.items[i].summary.trim()).slice(0, 160)
+                : undefined,
             source: item.source,
             url: item.url,
           }))
@@ -162,14 +156,19 @@ Svar kun med JSON: {"items":[{"title":"...","summary":"..."}]}.`
     }
   }
 
-  // Gratis, nøkkelfri norsk oversettelse som alltid fungerer i GitHub Actions og lokalt.
+  // Gratis, nøkkelfri norsk oversettelse av både overskrift og konkret utdrag (ingen tomme standardsetninger).
   return Promise.all(
-    items.map(async (item) => ({
-      title: await translateFree(item.title, request),
-      summary: shortContextFor(item.title),
-      source: item.source,
-      url: item.url,
-    })),
+    items.map(async (item) => {
+      const title = await translateFree(item.title, request)
+      const snippet = cleanLeadSnippet(item.description, item.title)
+      const summary = snippet ? await translateFree(snippet, request) : undefined
+      return {
+        title,
+        ...(summary && summary.toLowerCase() !== title.toLowerCase() ? { summary } : {}),
+        source: item.source,
+        url: item.url,
+      }
+    }),
   )
 }
 
