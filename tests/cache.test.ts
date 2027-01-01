@@ -323,7 +323,7 @@ it('velger Gemini først når GEMINI_API_KEY eller GOOGLE_API_KEY er satt', () =
   expect(aiSettings({})).toEqual({ key: '', provider: 'deepseek' })
 })
 
-it('kaller Google Gemini API med gemini-2.5-flash, systeminstruks og JSON-modus', async () => {
+it('kaller Google Gemini API med gemini-flash-lite-latest, systeminstruks og JSON-modus', async () => {
   const request = vi.fn().mockResolvedValue(geminiResponse({ stories: [{ id: 'a', ...summary }] }))
   vi.stubEnv('GEMINI_API_KEY', 'gem-key')
   vi.stubEnv('GEMINI_MODEL', '')
@@ -334,7 +334,7 @@ it('kaller Google Gemini API med gemini-2.5-flash, systeminstruks og JSON-modus'
     expect(request).toHaveBeenCalledOnce()
     const [url, init] = request.mock.calls[0]
     expect(url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=gem-key',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=gem-key',
     )
     expect(init.method).toBe('POST')
     expect(init.headers['Content-Type']).toBe('application/json')

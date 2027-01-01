@@ -78,13 +78,13 @@ async function completeGemini(
   userContent: string,
   request: typeof fetch,
 ): Promise<Map<string, Summary>> {
-  let model = process.env.GEMINI_MODEL || discoveredGeminiModel || 'gemini-2.5-flash'
+  let model = process.env.GEMINI_MODEL || discoveredGeminiModel || 'gemini-flash-lite-latest'
   const send = (name: string) =>
     request(
       `https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent?key=${encodeURIComponent(key)}`,
       {
         method: 'POST',
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(75000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: editorialPrompt }] },
@@ -103,15 +103,14 @@ async function completeGemini(
     }
   }
   if (!process.env.GEMINI_MODEL && (response.status === 503 || response.status === 429)) {
-    const lite = 'gemini-flash-lite-latest'
+    const lite = model==='gemini-flash-lite-latest'?'gemini-flash-latest':'gemini-flash-lite-latest'
     if (model !== lite) {
       model = lite
       response = await send(model)
     }
   }
   if (!response.ok) {
-    const detail = await response.clone().text().catch(() => '')
-    console.warn(`AI (gemini/${model}) HTTP ${response.status}: ${detail.replace(/\s+/g, ' ').slice(0, 220)}`)
+    console.warn('AI HTTP',response.status)
   }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('Gemini HTTP ' + response.status)
@@ -156,8 +155,7 @@ async function completeDeepSeek(
   )
     response = await send('deepseek-flash')
   if (!response.ok) {
-    const detail = await response.clone().text().catch(() => '')
-    console.warn(`AI (deepseek/${model}) HTTP ${response.status}: ${detail.slice(0, 180)}`)
+    console.warn('AI HTTP',response.status)
   }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('DeepSeek HTTP ' + response.status)
@@ -235,6 +233,7 @@ export function summarizer(
         if (summary) for (const id of keys(group)) memo.value[id] = summary
       }
       memo.save()
+      console.log('KI godkjente saker',output.size,'av',batch.length)
       failed = output.size !== batch.length
     } catch (error) {
       failed = true

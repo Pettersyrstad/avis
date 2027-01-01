@@ -218,7 +218,7 @@ function normalizeEdition(raw: unknown): EditionVM {
             url: asString(item.url),
           }
         })
-        .filter((item) => item.title && item.url)
+        .filter((item) => item.title && item.url && item.points.length)
     : []
   return {
     stories,
@@ -581,8 +581,6 @@ function render() {
             const ul = el('ul', 'overlooked-points')
             for (const pt of item.points) ul.append(el('li', '', pt))
             li.append(ul)
-          } else if (item.summary) {
-            li.append(el('p', 'overlooked-summary', item.summary))
           }
           return li
         }),
@@ -606,6 +604,7 @@ function signature(edition: EditionVM): string {
     ]),
     edition.aiSpotlight?.id,
     edition.aiSpotlight?.title,
+    edition.overlooked,
   ])
 }
 

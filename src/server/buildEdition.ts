@@ -90,6 +90,9 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
   await bodies.schedule(topArticles)
   await bodies.schedule(topArticles)
 
+  const aiSpotlight = options.loadFeed ? undefined : await fetchAiSpotlight(articles, directory)
+  const overlooked = options.loadFeed ? undefined : await fetchOverlooked(articles, directory)
+
   const { key, provider } = aiSettings()
   const useAi = options.ai !== false && Boolean(key)
   const ai = summarizer(useAi ? key : undefined, directory, complete, provider)
@@ -101,11 +104,11 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
     }),
   })
   if (useAi) {
-    const aiGroups = groups.slice(0, 48).map(withBody)
-    const rounds = Math.ceil(aiGroups.length / 8)
-    for (let round = 0; round <= rounds; round++) {
+    // Kjør i små, raske batcher på 4 saker (topp 16 saker) så Gemini aldri timer ut.
+    const aiGroups = groups.slice(0, 16).map(withBody)
+    for (let i = 0; i < aiGroups.length; i += 4) {
       if (ai.status === 'error') break
-      await ai.schedule(aiGroups)
+      await ai.schedule(aiGroups.slice(i, i + 4))
     }
   }
 
@@ -113,8 +116,6 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
     groups.map((group) => story(group, ai, bodies.lookup, bodies.lookupMeta)),
   )
   const stories = applyHistory(rawStories, directory, started)
-  const aiSpotlight = options.loadFeed ? undefined : await fetchAiSpotlight(articles, directory)
-  const overlooked = options.loadFeed ? undefined : await fetchOverlooked(articles, directory)
   const edition: Edition = {
     stories,
     feeds: status,
@@ -134,7 +135,7 @@ if (isMain) {
     .then((edition) => {
       const ok = edition.feeds.filter((feed) => !feed.error).length
       console.log(
-        `Dagsavis skrevet: ${edition.stories.length} saker, ${ok}/${edition.feeds.length} kilder, AI: ${edition.ai}`,
+        `Dagsavis skrevet: ${edition.stories.length} saker, ${ok}/${edition.feeds.length} kilder, KI-artikler: ${edition.stories.filter(s=>s.ai).length}, notiser: ${edition.overlooked?.length??0}, AI: ${edition.ai}`,
       )
     })
     .catch((error) => {
