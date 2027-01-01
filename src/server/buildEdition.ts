@@ -7,6 +7,7 @@ import { aiSettings, complete, summarizer } from './ai'
 import { prepare, story } from './edition'
 import { bodyStore } from './articleText'
 import { fetchAiSpotlight } from './aiProgress'
+import { fetchOverlooked } from './overlooked'
 import { applyHistory } from './history'
 import type { Article, Edition, Feed } from '../core/types'
 
@@ -110,6 +111,7 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
   const rawStories = groups.map((group) => story(group, ai, bodies.lookup, bodies.lookupMeta))
   const stories = applyHistory(rawStories, directory, started)
   const aiSpotlight = options.loadFeed ? undefined : await fetchAiSpotlight(articles, directory)
+  const overlooked = options.loadFeed ? undefined : await fetchOverlooked(articles, directory)
   const edition: Edition = {
     stories,
     feeds: status,
@@ -117,6 +119,7 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
     ai: ai.status,
     refreshing: false,
     ...(aiSpotlight ? { aiSpotlight } : {}),
+    ...(overlooked?.length ? { overlooked } : {}),
   }
   writeEditionFile(edition, root)
   return edition

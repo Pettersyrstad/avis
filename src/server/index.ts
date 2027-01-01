@@ -8,8 +8,9 @@ import { aiSettings, complete, summarizer } from './ai'
 import { prepare, story } from './edition'
 import { bodyStore } from './articleText'
 import { fetchAiSpotlight } from './aiProgress'
+import { fetchOverlooked } from './overlooked'
 import { applyHistory } from './history'
-import type { Article, Edition, Story } from '../core/types'
+import type { Article, Edition, OverlookedItem, Story } from '../core/types'
 
 const args = process.argv.slice(2)
 const serveStatic = args.includes('--static') || process.env.SERVE_STATIC === '1' || Boolean(process.env.PORT)
@@ -21,12 +22,19 @@ const { key: aiKey, provider } = aiSettings()
 const ai = summarizer(aiKey, undefined, complete, provider)
 const bodies = bodyStore()
 let spotlight: Story | undefined
-const warmSpotlight = () =>
-  fetchAiSpotlight(store.articles)
+let overlookedList: OverlookedItem[] = []
+const warmSpotlight = () => {
+  void fetchAiSpotlight(store.articles)
     .then((s) => {
       if (s) spotlight = s
     })
     .catch(() => {})
+  void fetchOverlooked(store.articles)
+    .then((items) => {
+      if (items.length) overlookedList = items
+    })
+    .catch(() => {})
+}
 const withBody = (group: { id: string; articles: Article[]; published?: number; score?: number }) => ({
   ...group,
   articles: group.articles.map((a) => {
@@ -147,6 +155,7 @@ createServer(async (req, res) => {
       refreshing: store.refreshing,
       ai: ai.status,
       ...(spotlight ? { aiSpotlight: spotlight } : {}),
+      ...(overlookedList.length ? { overlooked: overlookedList } : {}),
     }
     res.end(JSON.stringify(data))
   } catch {

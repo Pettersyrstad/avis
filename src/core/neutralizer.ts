@@ -7,9 +7,10 @@ VIKTIG OBJEKTIVITETSREGEL: Gjenfortell ALDRI bare én skjev vinkel fra NRK, VG e
 Bruk utelukkende fakta i kildene og allment kjent, ukontroversiell bakgrunnskontekst som er nødvendig for balanse. Skriv ALLTID på rent, naturlig bokmål – oversett nynorsk til bokmål.
 Lag en rolig, presis avisoverskrift (title) uten utropstegn, versaler, KRISESJEKK, SJOKK eller RASER.
 Lag en tydelig avis-ingress (lead, 1–2 setninger) og 4–7 grundige, sammenhengende brødtekstavsnitt (paragraphs) i klassisk avisstil, ikke kulepunkter. Hvert avsnitt skal være 2–5 hele setninger og gjengi konkrete fakta, tall, bakgrunn og hva partene sier – aldri fylltekst eller oppramsing.
-arguments: Inkluder "arguments":{"for":"...","against":"..."} KUN på viktige problemstillinger – særlig verdenspolitikk og krig/konflikt (f.eks. Israel/Hamas/Gaza, Ukraina/Russland, USA/Iran/Cuba), KI og innovasjon når det diskuteres, og store politiske/samfunnsmessige vedtak eller utbygginger. Gi konkrete, objektive argumenter/perspektiver fra BEGGE sider (1–2 hele setninger, 60–360 tegn per side), inkludert viktig kontekst som én kilde kan ha utelatt. IKKE lag argumenter på trivielle menings- eller hverdagssaker (som fyrverkeriforbud) eller rene hendelsesnyheter (brann, ulykke, skred, uvær) – sett da "arguments": null.
+arguments: Inkluder "arguments":{"for":"...","against":"..."} KUN på viktige problemstillinger – særlig verdenspolitikk og krig/konflikt (Israel/Gaza, Ukraina/Russland, USA/Iran/Cuba/Kina, folkeretten), KI og innovasjon når det diskuteres, og store politiske/lokale vedtak. Hold argumentene 100 % konkrete til DENNE hendelsen/diskusjonen (IKKE gammel historikk fra flere år tilbake). Gi konkrete, objektive argumenter/perspektiver fra BEGGE sider (1–2 hele setninger, 60–360 tegn per side). IKKE lag argumenter på trivielle menings- eller hverdagssaker (som fyrverkeriforbud) eller rene hendelsesnyheter (brann, ulykke, skred, uvær) – sett da "arguments": null.
+factNote: Valgfri kort, nøktern merknad (maks 260 tegn, ellers null) KUN hvis en kilde (f.eks. NRK, VG eller TV 2) vinkler skjevt, tolker intensjon (f.eks. fremstiller forhandlingsstrategi som «vennskap»), tar tall ut av kontekst, eller gjengir ubekreftede krigstall fra bare én part.
 Velg én seksjon: Viktig for deg, Norge, Trondheim eller Verden.
-Svar kun med JSON i formatet {"stories":[{"id":"...","title":"...","lead":"...","paragraphs":["...","..."],"section":"Norge","arguments":null}]}.`
+Svar kun med JSON i formatet {"stories":[{"id":"...","title":"...","lead":"...","paragraphs":["...","..."],"section":"Norge","arguments":null,"factNote":null}]}.`
 
 function sentenceCase(text: string) {
   if (text.length < 5 || text !== text.toLocaleUpperCase('nb')) return text
@@ -477,16 +478,20 @@ const trivialOpinion = /\b(?:fyrverkeri\w*|rakett(?:er|ene)?|nyttårsforsett\w*)
 const worldPolitics =
   /\b(?:israel\w*|gaza\w*|hamas|palestin\w*|ukraina\w*|russland|russisk\w*|iran\w*|cuba\w*|trump|usa|amerikansk\w*|nato|kina|kinesisk\w*|taiwan|luftangrep\w*|våpenhvile\w*|folkeretten|etterretning\w*|mar-a-lago|sanksjoner|krig(?:en)?)\b/i
 
+const oldBackground =
+  /7\. oktober 2023|24\. februar 2022|invaderte krim i 2014|eskalerte etter angrepet fra hamas/i
+
 const sideAMarkers: [RegExp, number][] = [
-  [/\b(?:israelske? militæret|israel(?:s|sk|ske)?)\b.{0,80}\b(?:bekrefter|hevder|terrorister|forsvar|mål|angrep fra hamas|7\. oktober)/gi, 4],
-  [/\b(?:hamas)\b.{0,60}\b(?:angrep|7\. oktober|regjerer|terror)/gi, 3],
+  [/\b(?:israelske? militæret|israel(?:s|sk|ske)?)\b.{0,80}\b(?:bekrefter|hevder|terrorister|forsvar|mål)/gi, 4],
   [/\b(?:trump|usa|amerikansk\w*|president(?:en)?)\b.{0,90}\b(?:opplysninger|etterretning|forsvar|begrunn\w*|hevder|vurderer|forhandlingsbordet|frustrerte|droner)/gi, 4],
+  [/\bavviser\b.{0,45}\bkritikk\b|\bavviser at de har brutt folkeretten\b|\bselvforsvar\b|\bsikkerhetstrussel\b/gi, 4],
   [/\b(?:russland|kreml|putin)\b.{0,60}\b(?:hevder|mener|sier|krever)/gi, 3],
 ]
 
 const sideBMarkers: [RegExp, number][] = [
   [/\b(?:lokale redningsmyndigheter|fn|palestin\w*|drept|barn|katastrofal sult|våpenhvile|sivile|humanitær)\b/gi, 3],
   [/\b(?:iran\w*|cuba\w*|kina|barth eide)\b.{0,90}\b(?:løgn|avviser|benekter|advarer|kritiserer|fordømmer|folkeretten|eskalering|ikke har levert|tviler på)/gi, 4],
+  [/\b(?:anklaget for brudd på folkeretten|brudd på folkeretten|folkerettsbrudd|angrepskrig)\b/gi, 4],
   [/\b(?:tidligere amerikanske tjenestemenn|eksperter|analytikere|civita)\b.{0,80}\b(?:tviler|lite sannsynlig|ikke omtalt|nedslitt)/gi, 3],
   [/\b(?:ukraina|zelenskyj|kyiv|nato|eu)\b.{0,60}\b(?:advarer|kritiserer|sier|melder|mener)/gi, 2],
 ]
@@ -495,12 +500,15 @@ function extractConflictPerspectives(articles: Article[], list: string[]): Argum
   const full = toBokmal(articles.flatMap((a) => [a.title, a.description, ...(a.body ?? [])]).join(' '))
   if (!worldPolitics.test(full)) return undefined
 
-  const aCands = list
+  // Hold perspektiver relevante for akkurat denne hendelsen, ikke gammel start-historikk.
+  const current = list.filter((s) => !oldBackground.test(s))
+
+  const aCands = current
     .map((sentence, index) => ({ sentence, a: score(sentence, sideAMarkers), b: score(sentence, sideBMarkers), index }))
     .filter((r) => r.a > r.b && r.a >= 3)
     .sort((x, y) => y.a - x.a || x.index - y.index)
 
-  const bCands = list
+  const bCands = current
     .map((sentence, index) => ({ sentence, a: score(sentence, sideAMarkers), b: score(sentence, sideBMarkers), index }))
     .filter((r) => r.b > r.a && r.b >= 3)
     .sort((x, y) => y.b - x.b || x.index - y.index)
@@ -735,13 +743,37 @@ export function localSummary(articles: Article[]): Summary {
   }
   if (!lead) lead = 'Kilden har ikke oppgitt flere detaljer i nyhetsstrømmen.'
 
+function extractFactNote(articles: Article[], title: string): string | undefined {
+  const full = toBokmal(articles.flatMap((a) => [a.title, a.description, ...(a.body ?? [])]).join(' '))
+  const outlets = [...new Set(articles.map((a) => a.source))]
+  const singleOutlet = outlets.length === 1 ? outlets[0] : undefined
+  if (/\b(?:vennligere mot|blir.*venn|stadig vennligere|varme(?:re)? forhold|flørter med)\b/i.test(title)) {
+    return `${singleOutlet ? singleOutlet + ' tolker' : 'Overskriften tolker'} intensjon i et politisk utspill. Slike signaler kan like gjerne være forhandlingsstrategi eller taktikk som et varig kursbytte.`
+  }
+  if (
+    /\b(?:gaza|gazastripen|israel|hamas)\b/i.test(full) &&
+    /\b(?:drept|luftangrep|terrorister|lokale redningsmyndigheter)\b/i.test(full)
+  ) {
+    return 'Tall og årsaksforklaringer fra pågående kamphandlinger i Gaza kommer fra partene selv (israelske myndigheter og lokale myndigheter på Gaza) og er sjelden uavhengig verifisert på bakken.'
+  }
+  if (
+    /\b(?:etterretning|anonyme kilder|ikke bekreftet|ubekreftede)\b/i.test(full) &&
+    /\b(?:iran|cuba|usa|trump|russland|ukraina|kina)\b/i.test(full)
+  ) {
+    return 'Saken bygger delvis på anonyme eller ubekreftede etterretningsopplysninger. Partene gir motstridende fremstillinger.'
+  }
+  return undefined
+}
+
   const argumentsValue = extractArguments(articles)
+  const factNote = extractFactNote(articles, title)
   return {
     title,
     lead: trimTo(lead, 240),
     paragraphs: paragraphs.slice(0, maxParagraphsLocal).map((p) => trimTo(p, target)),
     section: articles.some(inTrondheim) ? 'Trondheim' : classify(main),
     ...(argumentsValue ? { arguments: argumentsValue } : {}),
+    ...(factNote ? { factNote } : {}),
   }
 }
 
@@ -790,6 +822,8 @@ export function parseSummaries(raw: string, allowedIds: string[]) {
       argumentValue = { for: forText, against: againstText }
     }
 
+    const factNoteValue =
+      typeof row.factNote === 'string' && text(row.factNote, 15, 320) ? trimTo(cleanText(row.factNote), 320) : undefined
     const cleanTitleValue = trimTo(cleanTitle(row.title), 300)
     const leadValue = trimTo(cleanText(row.lead), 450)
     const paragraphsValue = row.paragraphs
@@ -802,6 +836,7 @@ export function parseSummaries(raw: string, allowedIds: string[]) {
       paragraphs: paragraphsValue,
       section: row.section,
       ...(argumentValue ? { arguments: argumentValue } : {}),
+      ...(factNoteValue ? { factNote: factNoteValue } : {}),
     })
   }
   return result

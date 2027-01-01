@@ -35,6 +35,7 @@ interface WireStory {
   image?: unknown
   imageCaption?: unknown
   contextNote?: unknown
+  factNote?: unknown
   /** Eldre utgaver leverte punkter i stedet for lead/paragraphs. */
   points?: unknown
   published?: unknown
@@ -48,6 +49,13 @@ interface WireEdition {
   refreshing?: unknown
   ai?: unknown
   aiSpotlight?: unknown
+  overlooked?: unknown
+}
+
+interface OverlookedVM {
+  title: string
+  source: string
+  url: string
 }
 
 interface StoryVM {
@@ -60,6 +68,7 @@ interface StoryVM {
   image: string
   imageCaption: string
   contextNote: string
+  factNote: string
   published: number
   links: { source: string; url: string; paywall: boolean; feedId: string }[]
   local: boolean
@@ -71,6 +80,7 @@ interface EditionVM {
   refreshing: boolean
   ai?: string
   aiSpotlight?: StoryVM
+  overlooked: OverlookedVM[]
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -164,6 +174,7 @@ function normalizeStory(raw: unknown, index: number): StoryVM | null {
     image: asString(s.image),
     imageCaption: asString(s.imageCaption),
     contextNote: asString(s.contextNote),
+    factNote: asString(s.factNote),
     published,
     links,
     local: asBool(s.local),
@@ -187,6 +198,14 @@ function normalizeEdition(raw: unknown): EditionVM {
         .filter((story): story is StoryVM => story !== null)
     : []
   const aiSpotlight = edition.aiSpotlight ? normalizeStory(edition.aiSpotlight, -1) ?? undefined : undefined
+  const overlooked = Array.isArray(edition.overlooked)
+    ? edition.overlooked
+        .map((row) => {
+          const item = (row ?? {}) as { title?: unknown; source?: unknown; url?: unknown }
+          return { title: asString(item.title), source: asString(item.source), url: asString(item.url) }
+        })
+        .filter((item) => item.title && item.url)
+    : []
   return {
     stories,
     updated:
@@ -196,6 +215,7 @@ function normalizeEdition(raw: unknown): EditionVM {
     refreshing: asBool(edition.refreshing),
     ai: asString(edition.ai) || undefined,
     aiSpotlight,
+    overlooked,
   }
 }
 
@@ -417,6 +437,12 @@ function createArticle(s: StoryVM, options: CardOptions = {}): HTMLElement {
   const args = argumentsBox(s)
   if (args) article.append(args)
 
+  if (s.factNote) {
+    const note = el('p', 'fact-note')
+    note.append(el('strong', '', 'Kilde- og faktasjekk: '), s.factNote)
+    article.append(note)
+  }
+
   const sourceLine = byline(s)
   if (sourceLine) article.append(sourceLine)
 
@@ -513,13 +539,26 @@ function render() {
 
   const kiSection = document.querySelector<HTMLElement>('#sec-ki')
   const kiSlot = document.querySelector<HTMLElement>('[data-grid="ki"]')
+  const overlookedBox = document.querySelector<HTMLElement>('#overlooked')
+  const overlookedUl = document.querySelector<HTMLElement>('#overlooked-list')
   if (kiSection && kiSlot) {
-    if (data?.aiSpotlight) {
-      kiSection.hidden = false
-      kiSlot.replaceChildren(createArticle(data.aiSpotlight))
-    } else {
-      kiSection.hidden = true
-      kiSlot.replaceChildren()
+    const hasKi = Boolean(data?.aiSpotlight)
+    const hasOverlooked = Boolean(data?.overlooked?.length)
+    kiSection.hidden = !hasKi && !hasOverlooked
+    kiSlot.replaceChildren(...(data?.aiSpotlight ? [createArticle(data.aiSpotlight)] : []))
+    if (overlookedBox && overlookedUl) {
+      overlookedBox.hidden = !hasOverlooked
+      overlookedUl.replaceChildren(
+        ...(data?.overlooked ?? []).map((item) => {
+          const li = el('li')
+          const a = el('a', 'overlooked-link', item.title)
+          a.href = item.url
+          a.target = '_blank'
+          a.rel = 'noopener noreferrer'
+          li.append(a, el('span', 'overlooked-source', ' · ' + item.source))
+          return li
+        }),
+      )
     }
   }
 }

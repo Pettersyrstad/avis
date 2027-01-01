@@ -45,6 +45,8 @@ function tokens(s: string) {
       .replace(/fotgjengere?/g, 'fotgjenger')
       .replace(/omkomne|omkommet|omkom\b/g, 'omkom')
       .replace(/droner|dronene/g, 'drone')
+      .replace(/formannskap(?:et)?|lederskap(?:et)?|ledelsen|leder\b/g, 'ledelse')
+      .replace(/norske?/g, 'norge')
       .match(/[\p{L}]{4,}|\d{2,}/gu)
       ?.filter((t) => !ignore.has(t)),
   )
@@ -67,7 +69,7 @@ function overlap(a: Set<string>, b: Set<string>) {
 }
 function same(x: Features, y: Features) {
   const distance = Math.abs(x.a.published - y.a.published)
-  if (distance > 24 * 3600_000) return false
+  if (distance > 36 * 3600_000) return false
   if (x.a.title.toLowerCase() === y.a.title.toLowerCase()) return true
   if (x.places.size && y.places.size && !overlap(x.places, y.lead) && !overlap(y.places, x.lead)) return false
   const common = overlap(x.title, y.title)
@@ -75,11 +77,11 @@ function same(x: Features, y: Features) {
   const ratio = (2 * common) / (x.title.size + y.title.size)
   const coverage = count / Math.max(1, Math.min(x.lead.size, y.lead.size))
   if (common >= 3 && ratio >= 0.65) return true
-  if (distance > 12 * 3600_000) return false
+  if (distance > 24 * 3600_000) return false
   return (
-    (common >= 2 && (ratio >= 0.8 || (count >= 4 && coverage >= 0.34))) ||
-    (count >= 5 && coverage >= 0.52 && common >= 1) ||
-    (count >= 7 && coverage >= 0.68)
+    (common >= 2 && (ratio >= 0.72 || (count >= 4 && coverage >= 0.34))) ||
+    (count >= 5 && coverage >= 0.5 && common >= 1) ||
+    (count >= 7 && coverage >= 0.65)
   )
 }
 

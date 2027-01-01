@@ -30,6 +30,7 @@ export interface Summary {
   paragraphs: string[]
   section: Section
   arguments?: Arguments
+  factNote?: string
 }
 export interface Story extends Summary {
   id: string
@@ -41,6 +42,11 @@ export interface Story extends Summary {
   imageCaption?: string
   contextNote?: string
 }
+export interface OverlookedItem {
+  title: string
+  source: string
+  url: string
+}
 export interface Edition {
   stories: Story[]
   updated: number
@@ -48,4 +54,5 @@ export interface Edition {
   ai: 'off' | 'active' | 'pending' | 'error'
   refreshing: boolean
   aiSpotlight?: Story
+  overlooked?: OverlookedItem[]
 }
