@@ -4,18 +4,28 @@ import { disk } from './cache'
 import { toBokmal } from '../core/bokmal'
 import type { Article, Feed, OverlookedItem } from '../core/types'
 
-const worldFeed: Feed = {
-  id: 'bbc-world',
-  name: 'BBC World',
-  url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
-  local: false,
-}
+// Nøytrale, faktafokuserte internasjonale nyhetsbyråer (Reuters + Associated Press),
+// ikke politisk vinklede redaksjonskanaler.
+const agencyFeeds: Feed[] = [
+  {
+    id: 'reuters',
+    name: 'Reuters',
+    url: 'https://news.google.com/rss/search?q=when:24h+source:Reuters&hl=en-US&gl=US&ceid=US:en',
+    local: false,
+  },
+  {
+    id: 'ap',
+    name: 'AP News',
+    url: 'https://news.google.com/rss/search?q=when:24h+source:Associated_Press&hl=en-US&gl=US&ceid=US:en',
+    local: false,
+  },
+]
 
 const fourHours = 4 * 3600_000
 type OverlookedCache = { fetched: number; items: OverlookedItem[] }
 
 const stop = new Set(
-  'after over with from that this into says said amid more than about will have been their they were when what could would should world news live watch video'.split(
+  'after over with from that this into says said amid more than about will have been their they were when what could would should world news live watch video reuters associated press'.split(
     ' ',
   ),
 )
@@ -26,13 +36,17 @@ function wordsOf(text: string): Set<string> {
   )
 }
 
+function stripAgencySuffix(title: string): string {
+  return title.replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press)\s*$/i, '').trim()
+}
+
 async function translateHeadlines(
   items: OverlookedItem[],
   request = fetch,
 ): Promise<OverlookedItem[]> {
   const { key, provider } = aiSettings()
   if (!key || !items.length) return items
-  const prompt = `Oversett disse internasjonale nyhetsoverskriftene til korte, nøkterne og lettleselige norske bokmål-overskrifter uten klikkagn. Svar kun med JSON: {"titles":["..."]}.`
+  const prompt = `Oversett disse internasjonale nyhetsoverskriftene fra Reuters/AP til korte, nøkterne og lettleselige norske bokmål-overskrifter uten klikkagn. Svar kun med JSON: {"titles":["..."]}.`
   const input = JSON.stringify(items.map((i) => i.title))
   try {
     let raw: string | undefined
@@ -75,7 +89,10 @@ async function translateHeadlines(
     if (Array.isArray(parsed?.titles) && parsed.titles.length === items.length) {
       return items.map((item, i) => ({
         ...item,
-        title: typeof parsed.titles[i] === 'string' && parsed.titles[i].trim() ? toBokmal(parsed.titles[i].trim()) : item.title,
+        title:
+          typeof parsed.titles[i] === 'string' && parsed.titles[i].trim()
+            ? toBokmal(parsed.titles[i].trim())
+            : item.title,
       }))
     }
   } catch {
@@ -95,38 +112,52 @@ export async function fetchOverlooked(
     return cache.value.items
   }
 
-  // Samle nøkkelord som allerede er dekket i dagens norske medier.
   const coveredText = norwegianArticles
     .map((a) => a.title + ' ' + a.description.slice(0, 140))
     .join(' ')
     .toLowerCase()
 
-  try {
-    const res = await request(worldFeed.url, { signal: AbortSignal.timeout(6000) })
-    if (!res.ok) return cache.value.items
-    const worldArticles = parseFeed(await res.text(), worldFeed)
-    const ignored: OverlookedItem[] = []
-
-    for (const a of worldArticles) {
-      if (/\b(?:watch|listen|podcast|quiz|in pictures|live updates)\b/i.test(a.title)) continue
-      const tokens = [...wordsOf(a.title)]
-      if (tokens.length < 2) continue
-      // Hvis minst 2 sentrale ord allerede finnes i norsk dekning, regnes saken som dekket.
-      const hits = tokens.filter((t) => coveredText.includes(t)).length
-      if (hits >= 2) continue
-      ignored.push({ title: a.title, source: a.source, url: a.url })
-      if (ignored.length >= 6) break
-    }
-
-    const translated = await translateHeadlines(ignored, request)
-    cache.value = { fetched: now(), items: translated }
-    try {
-      cache.save()
-    } catch {
-      /* Diskcache er ikke kritisk. */
-    }
-    return translated
-  } catch {
-    return cache.value.items
+  const pool: Article[] = []
+  const settled = await Promise.allSettled(
+    agencyFeeds.map(async (feed) => {
+      const res = await request(feed.url, { signal: AbortSignal.timeout(6000) })
+      if (!res.ok) return []
+      return parseFeed(await res.text(), feed)
+    }),
+  )
+  for (const res of settled) {
+    if (res.status === 'fulfilled') pool.push(...res.value)
   }
+  pool.sort((a, b) => b.published - a.published)
+
+  const ignored: OverlookedItem[] = []
+  const seen = new Set<string>()
+  for (const a of pool) {
+    const clean = stripAgencySuffix(a.title)
+    if (
+      !clean ||
+      /\b(?:watch|listen|podcast|quiz|in pictures|live updates|nfl|nba|mlb|nhl|soccer|football|tennis|golf|cricket|box office|oscar|grammy|suns|knicks|thunder|heat|nets|kings|lakers|celtics|warriors|scoring|straight win|playoffs|touchdown|quarterback|senate election results)\b/i.test(
+        clean,
+      )
+    )
+      continue
+    const key = clean.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    const tokens = [...wordsOf(clean)]
+    if (tokens.length < 2) continue
+    const hits = tokens.filter((t) => coveredText.includes(t)).length
+    if (hits >= 2) continue
+    ignored.push({ title: clean, source: a.source, url: a.url })
+    if (ignored.length >= 6) break
+  }
+
+  const translated = await translateHeadlines(ignored, request)
+  cache.value = { fetched: now(), items: translated }
+  try {
+    cache.save()
+  } catch {
+    /* Diskcache er ikke kritisk. */
+  }
+  return translated
 }

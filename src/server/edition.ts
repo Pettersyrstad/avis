@@ -106,6 +106,29 @@ function pickPicture(
   return { image: best.image, ...(caption ? { imageCaption: caption } : {}) }
 }
 
+/**
+ * Universell beskyttelse mot standard-/logobilder: hvis samme bilde-URL brukes
+ * på to eller flere ulike saker i samme utgave, er det et generisk plassholder-
+ * eller logobilde og fjernes fra alle sakene som deler det.
+ */
+export function stripRepeatedImages(stories: Story[]): Story[] {
+  const counts = new Map<string, number>()
+  for (const s of stories) {
+    if (!s.image) continue
+    const key = s.image.split('?')[0]
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return stories.map((s) => {
+    if (!s.image) return s
+    const key = s.image.split('?')[0]
+    if ((counts.get(key) ?? 0) >= 2) {
+      const { image: _img, imageCaption: _cap, ...rest } = s
+      return rest
+    }
+    return s
+  })
+}
+
 export function story(
   group: Group & { published: number },
   ai: ReturnType<typeof summarizer>,

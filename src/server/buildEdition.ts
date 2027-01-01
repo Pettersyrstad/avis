@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { download, feeds } from './feeds'
 import { aiSettings, complete, summarizer } from './ai'
-import { prepare, story } from './edition'
+import { prepare, story, stripRepeatedImages } from './edition'
 import { bodyStore } from './articleText'
 import { fetchAiSpotlight } from './aiProgress'
 import { fetchOverlooked } from './overlooked'
@@ -108,7 +108,9 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
     }
   }
 
-  const rawStories = groups.map((group) => story(group, ai, bodies.lookup, bodies.lookupMeta))
+  const rawStories = stripRepeatedImages(
+    groups.map((group) => story(group, ai, bodies.lookup, bodies.lookupMeta)),
+  )
   const stories = applyHistory(rawStories, directory, started)
   const aiSpotlight = options.loadFeed ? undefined : await fetchAiSpotlight(articles, directory)
   const overlooked = options.loadFeed ? undefined : await fetchOverlooked(articles, directory)

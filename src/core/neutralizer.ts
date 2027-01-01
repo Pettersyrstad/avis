@@ -7,8 +7,8 @@ VIKTIG OBJEKTIVITETSREGEL: Gjenfortell ALDRI bare én skjev vinkel fra NRK, VG e
 Bruk utelukkende fakta i kildene og allment kjent, ukontroversiell bakgrunnskontekst som er nødvendig for balanse. Skriv ALLTID på rent, naturlig bokmål – oversett nynorsk til bokmål.
 Lag en rolig, presis avisoverskrift (title) uten utropstegn, versaler, KRISESJEKK, SJOKK eller RASER.
 Lag en tydelig avis-ingress (lead, 1–2 setninger) og 4–7 grundige, sammenhengende brødtekstavsnitt (paragraphs) i klassisk avisstil, ikke kulepunkter. Hvert avsnitt skal være 2–5 hele setninger og gjengi konkrete fakta, tall, bakgrunn og hva partene sier – aldri fylltekst eller oppramsing.
-arguments: Inkluder "arguments":{"for":"...","against":"..."} KUN på viktige problemstillinger – særlig verdenspolitikk og krig/konflikt (Israel/Gaza, Ukraina/Russland, USA/Iran/Cuba/Kina, folkeretten), KI og innovasjon når det diskuteres, og store politiske/lokale vedtak. Hold argumentene 100 % konkrete til DENNE hendelsen/diskusjonen (IKKE gammel historikk fra flere år tilbake). Gi konkrete, objektive argumenter/perspektiver fra BEGGE sider (1–2 hele setninger, 60–360 tegn per side). IKKE lag argumenter på trivielle menings- eller hverdagssaker (som fyrverkeriforbud) eller rene hendelsesnyheter (brann, ulykke, skred, uvær) – sett da "arguments": null.
-factNote: Valgfri kort, nøktern merknad (maks 260 tegn, ellers null) KUN hvis en kilde (f.eks. NRK, VG eller TV 2) vinkler skjevt, tolker intensjon (f.eks. fremstiller forhandlingsstrategi som «vennskap»), tar tall ut av kontekst, eller gjengir ubekreftede krigstall fra bare én part.
+arguments: Inkluder "arguments":{"for":"...","against":"..."} KUN på viktige problemstillinger – særlig verdenspolitikk og krig/konflikt, KI og innovasjon, og store politiske/lokale vedtak. Hold argumentene 100 % konkrete til DENNE hendelsen/diskusjonen: ALDRI bland inn kumulative totaltall fra hele krigen (f.eks. «over 65 000 drept») som om det gjaldt dagens hendelse, ALDRI gammel start-historikk, og ALDRI bare gjenta ingressen. Gi konkrete, objektive perspektiver fra BEGGE sider (1–2 hele setninger, 60–360 tegn per side). Ved folkerettsspørsmål, vis til konkrete regler (f.eks. FN-paktens art. 2(4) og art. 51) og reell håndhevingspraksis. IKKE lag argumenter på trivielle menings- eller hverdagssaker eller rene hendelsesnyheter – sett da "arguments": null.
+factNote: Valgfri kort, nøktern merknad (maks 300 tegn, ellers null) KUN hvis en kilde vinkler skjevt, tolker intensjon (f.eks. forhandlingsstrategi fremstilt som «vennskap»), tar tall ut av kontekst, mangler uavhengig verifisering i krigssoner, eller bruker juridiske påstander uten konkret paragraf og praksis.
 Velg én seksjon: Viktig for deg, Norge, Trondheim eller Verden.
 Svar kun med JSON i formatet {"stories":[{"id":"...","title":"...","lead":"...","paragraphs":["...","..."],"section":"Norge","arguments":null,"factNote":null}]}.`
 
@@ -479,7 +479,7 @@ const worldPolitics =
   /\b(?:israel\w*|gaza\w*|hamas|palestin\w*|ukraina\w*|russland|russisk\w*|iran\w*|cuba\w*|trump|usa|amerikansk\w*|nato|kina|kinesisk\w*|taiwan|luftangrep\w*|våpenhvile\w*|folkeretten|etterretning\w*|mar-a-lago|sanksjoner|krig(?:en)?)\b/i
 
 const oldBackground =
-  /7\. oktober 2023|24\. februar 2022|invaderte krim i 2014|eskalerte etter angrepet fra hamas/i
+  /7\. oktober 2023|24\. februar 2022|invaderte krim i 2014|eskalerte etter angrepet fra hamas|over \d[\d .]*\d+\s+(?:palestinere|mennesker|personer|sivile)\s+er drept|siden\b.{0,30}\bhar\b.{0,30}\bført krig|har slått alarm om katastrofal sult|våpenhvile i \w+ 202\d/i
 
 const sideAMarkers: [RegExp, number][] = [
   [/\b(?:israelske? militæret|israel(?:s|sk|ske)?)\b.{0,80}\b(?:bekrefter|hevder|terrorister|forsvar|mål)/gi, 4],
@@ -535,6 +535,8 @@ function extractConflictPerspectives(articles: Article[], list: string[]): Argum
   const sideB = pickTwo(bCands, splitSentences(sideA))
   if (!validArgument(sideA) || !validArgument(sideB)) return undefined
   if (sameText(sideA, sideB) || words(sideA) === words(sideB)) return undefined
+  // Ikke gjenta ingressen/første avsnitt ordrett uten ny konkret motvekt på forklaringssaker.
+  if (/\bbryter .* folkeretten\b/i.test(articles[0].title)) return undefined
   return { for: sideA, against: sideB }
 }
 
@@ -754,7 +756,10 @@ function extractFactNote(articles: Article[], title: string): string | undefined
     /\b(?:gaza|gazastripen|israel|hamas)\b/i.test(full) &&
     /\b(?:drept|luftangrep|terrorister|lokale redningsmyndigheter)\b/i.test(full)
   ) {
-    return 'Tall og årsaksforklaringer fra pågående kamphandlinger i Gaza kommer fra partene selv (israelske myndigheter og lokale myndigheter på Gaza) og er sjelden uavhengig verifisert på bakken.'
+    return 'Begge parter i Gaza-konflikten har sterke interesser i hvordan hendelser fremstilles. Tall på drepte og opplysninger om hvem som ble rammet kommer fra partene selv (israelsk militære og lokale myndigheter i Gaza) og er sjelden uavhengig verifisert på bakken.'
+  }
+  if (/\b(?:bryter .* folkeretten|brudd på folkeretten|folkerettsbrudd)\b/i.test(full)) {
+    return 'FN-paktens artikkel 2(4) forbyr maktbruk mot andre stater, mens artikkel 51 åpner for selvforsvar. Folkeretten har ingen overnasjonal politimyndighet, og stormakter påberoper seg rutinemessig selvforsvar eller sikkerhetsunntak i nesten alle konflikter. Juridiske anklager må derfor vurderes opp mot konkrete paragrafer og faktisk håndhevingspraksis.'
   }
   if (
     /\b(?:etterretning|anonyme kilder|ikke bekreftet|ubekreftede)\b/i.test(full) &&

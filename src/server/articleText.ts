@@ -112,7 +112,7 @@ function parseTagAttributes(tag: string): Record<string, string> {
 }
 
 const placeholderImagePattern =
-  /static\.nrk\.no\/|\/common\/img\/default|\/artikkel\/api\/og\/|\/api\/og\/|\/default\.(?:jpe?g|png|webp|svg)|(?:^|[/_-])(?:logo|placeholder|fallback|social-share|og-default|share-image|default-image)(?:[._/-]|$)|favicon|sprite/i
+  /static\.nrk\.no\/|\/common\/img\/default|\/artikkel\/api\/og\/|\/api\/og\/|\/default\.(?:jpe?g|png|webp|svg)|(?:^|[/_-])(?:logo|placeholder|fallback|social-share|og-default|share-image|default-image)(?:[._/-]|$)|favicon|sprite|gfx2?\.nrk\.no\/6rWxze-UEH8NjeyoK-UJdA2vJydrRx-TDe1gvscbaUfw/i
 
 export function isPlaceholderImage(raw: string): boolean {
   return placeholderImagePattern.test(raw)

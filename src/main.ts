@@ -286,8 +286,15 @@ function photo(s: StoryVM, eager: boolean): HTMLElement | null {
   img.loading = eager ? 'eager' : 'lazy'
   img.decoding = 'async'
   img.referrerPolicy = 'no-referrer'
-  // En ødelagt ekstern bilde-URL skal aldri gi en stygg boks eller feil.
+  // En ødelagt eller altfor liten/generisk ekstern bilde-URL skal aldri gi stygg boks eller logo.
   img.addEventListener('error', () => figure.remove(), { once: true })
+  img.addEventListener(
+    'load',
+    () => {
+      if (img.naturalWidth < 300 || img.naturalHeight < 180) figure.remove()
+    },
+    { once: true },
+  )
   img.src = s.image
   figure.append(img)
   if (s.imageCaption) figure.append(el('figcaption', '', s.imageCaption))

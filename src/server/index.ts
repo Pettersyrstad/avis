@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path'
 import { inTrondheim } from '../core/neutralizer'
 import { feedStore } from './feeds'
 import { aiSettings, complete, summarizer } from './ai'
-import { prepare, story } from './edition'
+import { prepare, story, stripRepeatedImages } from './edition'
 import { bodyStore } from './articleText'
 import { fetchAiSpotlight } from './aiProgress'
 import { fetchOverlooked } from './overlooked'
@@ -144,7 +144,9 @@ createServer(async (req, res) => {
           .slice(0, view === 'all' ? 24 : 8)
           .map(withBody),
       )
-    const rawStories = groups.map((g) => story(g, ai, bodies.lookup, bodies.lookupMeta))
+    const rawStories = stripRepeatedImages(
+      groups.map((g) => story(g, ai, bodies.lookup, bodies.lookupMeta)),
+    )
     const stories = applyHistory(rawStories)
     if (!spotlight) void warmSpotlight()
     const feeds = store.status
