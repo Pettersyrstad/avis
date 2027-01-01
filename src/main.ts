@@ -34,6 +34,7 @@ interface WireStory {
   arguments?: unknown
   image?: unknown
   imageCaption?: unknown
+  contextNote?: unknown
   /** Eldre utgaver leverte punkter i stedet for lead/paragraphs. */
   points?: unknown
   published?: unknown
@@ -46,6 +47,7 @@ interface WireEdition {
   updated?: unknown
   refreshing?: unknown
   ai?: unknown
+  aiSpotlight?: unknown
 }
 
 interface StoryVM {
@@ -57,6 +59,7 @@ interface StoryVM {
   args: { for?: string; against?: string } | null
   image: string
   imageCaption: string
+  contextNote: string
   published: number
   links: { source: string; url: string; paywall: boolean; feedId: string }[]
   local: boolean
@@ -67,6 +70,7 @@ interface EditionVM {
   updated?: number
   refreshing: boolean
   ai?: string
+  aiSpotlight?: StoryVM
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -159,6 +163,7 @@ function normalizeStory(raw: unknown, index: number): StoryVM | null {
     args,
     image: asString(s.image),
     imageCaption: asString(s.imageCaption),
+    contextNote: asString(s.contextNote),
     published,
     links,
     local: asBool(s.local),
@@ -181,6 +186,7 @@ function normalizeEdition(raw: unknown): EditionVM {
         .map((story, index) => normalizeStory(story, index))
         .filter((story): story is StoryVM => story !== null)
     : []
+  const aiSpotlight = edition.aiSpotlight ? normalizeStory(edition.aiSpotlight, -1) ?? undefined : undefined
   return {
     stories,
     updated:
@@ -189,6 +195,7 @@ function normalizeEdition(raw: unknown): EditionVM {
         : undefined,
     refreshing: asBool(edition.refreshing),
     ai: asString(edition.ai) || undefined,
+    aiSpotlight,
   }
 }
 
@@ -267,19 +274,27 @@ function photo(s: StoryVM, eager: boolean): HTMLElement | null {
   return figure
 }
 
-function argumentsBox(args: StoryVM['args']): HTMLElement | null {
+const conflictLabelPattern =
+  /\b(?:israel\w*|gaza\w*|hamas|palestin\w*|ukraina\w*|russland|russisk\w*|iran\w*|cuba\w*|trump|usa|luftangrep\w*|våpenhvile\w*|krig(?:en)?|etterretning\w*)\b/i
+
+function argumentsBox(s: StoryVM): HTMLElement | null {
+  const args = s.args
   if (!args || (!args.for && !args.against)) return null
+  const isConflict = conflictLabelPattern.test(s.title + ' ' + s.lead)
+  const heading = isConflict ? 'Perspektiver i saken' : 'Argumenter i saken'
+  const firstLabel = isConflict ? 'Én side:' : 'For:'
+  const secondLabel = isConflict ? 'Annen side:' : 'Mot:'
   const box = el('aside', 'arguments')
-  box.setAttribute('aria-label', 'Argumenter i saken')
-  box.append(el('h4', 'arg-title', 'Argumenter i saken'))
+  box.setAttribute('aria-label', heading)
+  box.append(el('h4', 'arg-title', heading))
   if (args.for) {
     const row = el('p', 'arg-row')
-    row.append(el('strong', '', 'For:'), ' ' + args.for)
+    row.append(el('strong', '', firstLabel), ' ' + args.for)
     box.append(row)
   }
   if (args.against) {
     const row = el('p', 'arg-row')
-    row.append(el('strong', '', 'Mot:'), ' ' + args.against)
+    row.append(el('strong', '', secondLabel), ' ' + args.against)
     box.append(row)
   }
   return box
@@ -335,6 +350,7 @@ function createArticle(s: StoryVM, options: CardOptions = {}): HTMLElement {
 
   const heading = el('h3', '', s.title)
   const figure = photo(s, isLead)
+  const contextLine = s.contextNote ? el('p', 'context-note', s.contextNote) : null
   const leadParagraph = s.lead ? el('p', 'lead', s.lead) : null
 
   if (isLead) {
@@ -344,11 +360,13 @@ function createArticle(s: StoryVM, options: CardOptions = {}): HTMLElement {
     if (figure) article.append(figure)
     const leadText = el('div', 'lead-text')
     leadText.append(heading)
+    if (contextLine) leadText.append(contextLine)
     if (leadParagraph) leadText.append(leadParagraph)
     article.append(leadText)
   } else {
     article.append(heading)
     if (figure) article.append(figure)
+    if (contextLine) article.append(contextLine)
     if (leadParagraph) article.append(leadParagraph)
   }
 
@@ -396,7 +414,7 @@ function createArticle(s: StoryVM, options: CardOptions = {}): HTMLElement {
     }
   }
 
-  const args = argumentsBox(s.args)
+  const args = argumentsBox(s)
   if (args) article.append(args)
 
   const sourceLine = byline(s)
@@ -492,10 +510,22 @@ function render() {
   fillGrid('trondheim', paper.trondheim)
   fillGrid('norge', paper.norge)
   fillGrid('verden', paper.verden)
+
+  const kiSection = document.querySelector<HTMLElement>('#sec-ki')
+  const kiSlot = document.querySelector<HTMLElement>('[data-grid="ki"]')
+  if (kiSection && kiSlot) {
+    if (data?.aiSpotlight) {
+      kiSection.hidden = false
+      kiSlot.replaceChildren(createArticle(data.aiSpotlight))
+    } else {
+      kiSection.hidden = true
+      kiSlot.replaceChildren()
+    }
+  }
 }
 
 function signature(edition: EditionVM): string {
-  return JSON.stringify(
+  return JSON.stringify([
     edition.stories.map((s) => [
       s.id,
       s.title,
@@ -504,9 +534,12 @@ function signature(edition: EditionVM): string {
       s.args,
       s.image,
       s.imageCaption,
+      s.contextNote,
       s.links,
     ]),
-  )
+    edition.aiSpotlight?.id,
+    edition.aiSpotlight?.title,
+  ])
 }
 
 /* ---------- Henting: /api/news først, deretter statisk edition.json ---------- */

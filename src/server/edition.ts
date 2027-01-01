@@ -2,6 +2,7 @@ import { clusterArticles, isNoise } from '../core/newsCurator'
 import { combineUpdates } from '../core/updates'
 import { classify, cleanTitle, inTrondheim, localSummary } from '../core/neutralizer'
 import { storyKey, type Group, type summarizer } from './ai'
+import { isPlaceholderImage } from './articleText'
 import type { Article, Story } from '../core/types'
 
 const hour = 3600_000
@@ -69,7 +70,7 @@ export function prepare(articles: Article[], _params?: URLSearchParams, now = Da
 type BodyMeta = { paragraphs: string[]; image?: string; imageCaption?: string }
 
 function safeImageUrl(raw: string | undefined): string | undefined {
-  if (!raw) return undefined
+  if (!raw || isPlaceholderImage(raw)) return undefined
   try {
     const url = new URL(raw.trim())
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined

@@ -111,9 +111,16 @@ function parseTagAttributes(tag: string): Record<string, string> {
   return attrs
 }
 
+const placeholderImagePattern =
+  /static\.nrk\.no\/|\/common\/img\/default|\/default\.(?:jpe?g|png|webp|svg)|(?:^|[/_-])(?:logo|placeholder|fallback|social-share|og-default|share-image|default-image)(?:[._/-]|$)|favicon|sprite/i
+
+export function isPlaceholderImage(raw: string): boolean {
+  return placeholderImagePattern.test(raw)
+}
+
 function toHttpsUrl(raw: string): string | undefined {
   const decoded = decode(raw).trim()
-  if (!decoded) return undefined
+  if (!decoded || isPlaceholderImage(decoded)) return undefined
   try {
     const url = new URL(decoded)
     return url.protocol === 'https:' ? url.href : undefined

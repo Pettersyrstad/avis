@@ -6,6 +6,8 @@ import { download, feeds } from './feeds'
 import { aiSettings, complete, summarizer } from './ai'
 import { prepare, story } from './edition'
 import { bodyStore } from './articleText'
+import { fetchAiSpotlight } from './aiProgress'
+import { applyHistory } from './history'
 import type { Article, Edition, Feed } from '../core/types'
 
 export type BuildOptions = {
@@ -105,13 +107,16 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
     }
   }
 
-  const stories = groups.map((group) => story(group, ai, bodies.lookup, bodies.lookupMeta))
+  const rawStories = groups.map((group) => story(group, ai, bodies.lookup, bodies.lookupMeta))
+  const stories = applyHistory(rawStories, directory, started)
+  const aiSpotlight = options.loadFeed ? undefined : await fetchAiSpotlight(articles, directory)
   const edition: Edition = {
     stories,
     feeds: status,
     updated,
     ai: ai.status,
     refreshing: false,
+    ...(aiSpotlight ? { aiSpotlight } : {}),
   }
   writeEditionFile(edition, root)
   return edition

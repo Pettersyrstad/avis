@@ -7,7 +7,9 @@ import { feedStore } from './feeds'
 import { aiSettings, complete, summarizer } from './ai'
 import { prepare, story } from './edition'
 import { bodyStore } from './articleText'
-import type { Article, Edition } from '../core/types'
+import { fetchAiSpotlight } from './aiProgress'
+import { applyHistory } from './history'
+import type { Article, Edition, Story } from '../core/types'
 
 const args = process.argv.slice(2)
 const serveStatic = args.includes('--static') || process.env.SERVE_STATIC === '1' || Boolean(process.env.PORT)
@@ -18,6 +20,13 @@ const store = feedStore()
 const { key: aiKey, provider } = aiSettings()
 const ai = summarizer(aiKey, undefined, complete, provider)
 const bodies = bodyStore()
+let spotlight: Story | undefined
+const warmSpotlight = () =>
+  fetchAiSpotlight(store.articles)
+    .then((s) => {
+      if (s) spotlight = s
+    })
+    .catch(() => {})
 const withBody = (group: { id: string; articles: Article[]; published?: number; score?: number }) => ({
   ...group,
   articles: group.articles.map((a) => {
@@ -25,7 +34,13 @@ const withBody = (group: { id: string; articles: Article[]; published?: number; 
     return { ...a, body: meta?.paragraphs?.length ? meta.paragraphs : a.body }
   }),
 })
-const warm = () => store.refresh().catch(() => console.warn('Kunne ikke lagre RSS lokalt.'))
+const warm = () =>
+  store
+    .refresh()
+    .then(() => {
+      if (!spotlight) void warmSpotlight()
+    })
+    .catch(() => console.warn('Kunne ikke lagre RSS lokalt.'))
 void warm()
 setInterval(warm, 60_000).unref()
 
@@ -121,7 +136,9 @@ createServer(async (req, res) => {
           .slice(0, view === 'all' ? 24 : 8)
           .map(withBody),
       )
-    const stories = groups.map((g) => story(g, ai, bodies.lookup, bodies.lookupMeta))
+    const rawStories = groups.map((g) => story(g, ai, bodies.lookup, bodies.lookupMeta))
+    const stories = applyHistory(rawStories)
+    if (!spotlight) void warmSpotlight()
     const feeds = store.status
     const data: Edition = {
       stories,
@@ -129,6 +146,7 @@ createServer(async (req, res) => {
       updated: Math.max(...feeds.map((f) => f.fetched)),
       refreshing: store.refreshing,
       ai: ai.status,
+      ...(spotlight ? { aiSpotlight: spotlight } : {}),
     }
     res.end(JSON.stringify(data))
   } catch {

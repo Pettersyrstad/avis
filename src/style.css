@@ -717,6 +717,30 @@ article h3 {
   }
 }
 
+.context-note {
+  margin: 0 0 10px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.ki-section {
+  margin-top: 28px;
+}
+
+.ki-slot article {
+  max-width: 780px;
+  padding: 20px 24px 22px;
+  background: var(--paper-2);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ki-slot article h3 {
+  font-size: calc(28px * var(--scale));
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

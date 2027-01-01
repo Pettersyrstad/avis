@@ -39,6 +39,7 @@ export interface Story extends Summary {
   ai: boolean
   image?: string
   imageCaption?: string
+  contextNote?: string
 }
 export interface Edition {
   stories: Story[]
@@ -46,4 +47,5 @@ export interface Edition {
   feeds: { id: string; name: string; count: number; fetched: number; error?: string }[]
   ai: 'off' | 'active' | 'pending' | 'error'
   refreshing: boolean
+  aiSpotlight?: Story
 }

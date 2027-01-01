@@ -663,84 +663,56 @@ describe('extractArguments', () => {
     expect(args!.against.length).toBeGreaterThanOrEqual(55)
   })
 
-  it('finner for- og mot-argumenter i fyrverkeridebatten på bokmål selv når brødteksten inneholder ordet være', () => {
+  it('utelater trivielle fyrverkeri-meningssaker fra argumentboksen', () => {
     const a = lagSak({
       title: 'Mange vil forby fyrverkeri',
       description:
         'Dei siste åra har fyrverkeri blitt avfyrt både mot menneske, bygg og innandørs. Medan nokre ønsker eit forbod, meiner andre det handlar om å bruke hovudet.',
-      body: ['Politiet ber fyrverkeriseljarar vere ekstra varsame med kven dei sel til.'],
-    })
-    const args = extractArguments([a])
-    expect(args).toBeDefined()
-    expect(args!.for).toContain('Noen ønsker et forbud.')
-    expect(args!.for).toContain('avfyrt')
-    expect(args!.against).toContain('Andre mener det handler om å bruke hodet.')
-    expect(args!.against).toContain('Politiet')
-    expect(args!.against).toMatch(/varsom|varsam/)
-    expect(args!.for.length).toBeGreaterThanOrEqual(55)
-    expect(args!.against.length).toBeGreaterThanOrEqual(55)
-    expect(args!.for.length).toBeLessThanOrEqual(380)
-    expect(args!.against.length).toBeLessThanOrEqual(380)
-  })
-
-  it('bygger detaljerte argumenter med skader og Norstat-tall for, og tradisjon og ansvarlig bruk mot', () => {
-    const a = lagSak({
-      title: 'Mange vil forby fyrverkeri',
-      description:
-        'De siste årene har fyrverkeri blitt avfyrt både mot mennesker, bygg og innendørs. Noen ønsker et forbud. Andre mener det handler om å bruke hodet.',
-      body: [
-        'Fyrverkeri har ført til alvorlige øyeskader og branner i boliger de siste årene.',
-        'En undersøkelse fra Norstat viser at 6 av 10 nordmenn ønsker et forbud mot privat fyrverkeri.',
-        'Motstanderne viser til at fyrverkeri er en gammel tradisjon knyttet til feiringen av nyttår.',
-        'De mener ansvarlig bruk og tydelig informasjon er bedre enn et forbud.',
-        'Politiet ber fyrverkeriselgere være ekstra varsomme med hvem de selger til.',
-      ],
-    })
-    const args = extractArguments([a])
-    expect(args).toBeDefined()
-    expect(args!.for.length).toBeGreaterThanOrEqual(55)
-    expect(args!.for.length).toBeLessThanOrEqual(380)
-    expect(args!.against.length).toBeGreaterThanOrEqual(55)
-    expect(args!.against.length).toBeLessThanOrEqual(380)
-    // For-siden: konkrete skader og Norstat-tall.
-    expect(args!.for).toMatch(/øyeskader|skader/)
-    expect(args!.for).toMatch(/Norstat|6 av 10/)
-    expect(args!.for).not.toMatch(/tradisjon|ansvarlig bruk/)
-    // Mot-siden: tradisjon og ansvarlig bruk.
-    expect(args!.against).toMatch(/tradisjon/)
-    expect(args!.against).toMatch(/ansvarlig bruk/)
-    expect(args!.against).not.toMatch(/Norstat|øyeskader/)
-  })
-
-  it('avviser ikke en fyrverkeridebatt bare fordi overskriften nevner skyting eller brann', () => {
-    const a = lagSak({
-      title: 'Stadig flere vil ha forbud mot fyrverkeri – men sist natt startet de første å skyte opp',
-      description:
-        'Noen ønsker et forbud mot fyrverkeri. Andre mener det handler om å bruke hodet.',
       body: [
         'En undersøkelse fra Norstat viser at 63 prosent av nordmenn vil forby privat bruk av fyrverkeri.',
-        'Etter smellet kommer rapportene om øyeskader, personskader og fyrverkeri som blir avfyrt mot mennesker og bygg.',
-        'Fyrverkeri er en viktig del av feiringen for veldig mange nordmenn, mener motstanderne.',
-        'De mener ansvarlig bruk og tydelig informasjon er bedre enn et forbud.',
+        'Fyrverkeri er en viktig del av feiringen for veldig mange nordmenn.',
       ],
     })
-    const args = extractArguments([a])
-    expect(args).toBeDefined()
-    expect(args!.for).toMatch(/Norstat|øyeskader/)
-    expect(args!.against).toMatch(/tradisjon|feiring|ansvarlig bruk/)
-    expect(args!.for.length).toBeGreaterThanOrEqual(55)
-    expect(args!.against.length).toBeGreaterThanOrEqual(55)
+    expect(extractArguments([a])).toBeUndefined()
+  })
+
+  it('balanserer verdenspolitikk- og konfliktsaker med begge parters versjon og kontekst (Israel/Gaza og Trump/Iran)', () => {
+    const gaza = lagSak({
+      title: 'Tretten drept i Gaza',
+      description:
+        'Tretten mennesker, deriblant to barn, er drept av israelske luftangrep og skudd på Gazastripen første nyttårsdag.',
+      body: [
+        'Det israelske militæret bekrefter luftangrep mot Deir al-Balah og Gaza by overfor AFP, men hevder de var rettet mot terrorister.',
+        'Partene inngikk en våpenhvile i oktober 2025, men Israel har fortsatt å føre nærmest daglige angrep mot Gaza.',
+        'Konflikten mellom Israel og Hamas eskalerte etter angrepet fra Hamas 7. oktober 2023. Over 65 000 palestinere er drept, og FN har slått alarm om katastrofal sult i Gaza.',
+      ],
+    })
+    const gArgs = extractArguments([gaza])
+    expect(gArgs).toBeDefined()
+    expect(gArgs!.for).toMatch(/israelske militæret|Hamas 7\. oktober/i)
+    expect(gArgs!.against).toMatch(/tretten mennesker|FN|våpenhvile/i)
+
+    const iran = lagSak({
+      title: 'Trump: Fikk opplysninger om at Mar-a-Lago kunne være mål for droner',
+      description:
+        'Donald Trump sier til NBC at han fikk opplysninger fra israelsk etterretning om at cubanske droner kunne sendes mot Mar-a-Lago.',
+      body: [
+        'Trump sier til NBC at det ikke er farlig så lenge USA vet om det, og at landet har et utmerket forsvar.',
+        'En talsperson for Irans utenriksdepartement sier i et intervju at det er fullstendig løgn at Iran skal ha levert droner eller offensive våpen til Cuba.',
+      ],
+    })
+    const iArgs = extractArguments([iran])
+    expect(iArgs).toBeDefined()
+    expect(iArgs!.for).toMatch(/Trump|etterretning|forsvar/i)
+    expect(iArgs!.against).toMatch(/Irans utenriksdepartement|løgn/i)
   })
 
   it('gir aldri argumenter på rene hendelsesnyheter', () => {
     const a = lagSak({
       title: 'Brann i leilighet i Trondheim',
       description:
-        'Noen ønsker et forbud mot fyrverkeri etter brannen. Andre mener det handler om å bruke hodet.',
-      body: [
-        'En undersøkelse fra Norstat viser at 6 av 10 nordmenn ønsker et forbud mot privat fyrverkeri.',
-        'Motstanderne viser til at fyrverkeri er en gammel tradisjon knyttet til feiringen av nyttår.',
-      ],
+        'Brannvesenet rykket ut til røykutvikling i en bolig i Trondheim sentrum.',
+      body: ['Ingen personer ble skadet i hendelsen.'],
     })
     expect(extractArguments([a])).toBeUndefined()
   })
