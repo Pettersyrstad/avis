@@ -48,17 +48,29 @@ async function completeGemini(
   request: typeof fetch,
 ): Promise<Map<string, Summary>> {
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
-  const response = await request(url, {
-    method: 'POST',
-    signal: AbortSignal.timeout(45000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: editorialPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: userContent }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-    }),
-  })
+  const send = (name: string) =>
+    request(
+      `https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(45000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: editorialPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userContent }] }],
+          generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+        }),
+      },
+    )
+  let response = await send(model)
+  if (!process.env.GEMINI_MODEL && response.status === 404) {
+    response = await send('gemini-2.5-flash-lite')
+    if (response.status === 404) response = await send('gemini-2.0-flash')
+  }
+  if (!response.ok) {
+    const detail = await response.clone().text().catch(() => '')
+    console.warn(`AI (gemini/${model}) HTTP ${response.status}: ${detail.slice(0, 180)}`)
+  }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('Gemini HTTP ' + response.status)
   const body = await response.json()
@@ -101,6 +113,10 @@ async function completeDeepSeek(
     /model/i.test(await response.clone().text())
   )
     response = await send('deepseek-flash')
+  if (!response.ok) {
+    const detail = await response.clone().text().catch(() => '')
+    console.warn(`AI (deepseek/${model}) HTTP ${response.status}: ${detail.slice(0, 180)}`)
+  }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('DeepSeek HTTP ' + response.status)
   const body = await response.json()
