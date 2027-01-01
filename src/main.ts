@@ -354,7 +354,7 @@ function createArticle(s: StoryVM, options: CardOptions = {}): HTMLElement {
 
   const paragraphs = s.paragraphs.filter((text) => text.length > 0)
   if (paragraphs.length) {
-    const initialCount = isLead ? 6 : 3
+    const initialCount = isLead ? 6 : 4
     const body = el('div', 'body')
     paragraphs.slice(0, initialCount).forEach((text) => body.append(el('p', '', text)))
 
@@ -414,14 +414,32 @@ interface Paper {
   verden: StoryVM[]
 }
 
+function isStub(s: StoryVM): boolean {
+  const bodyText = s.paragraphs.join(' ')
+  if (s.paragraphs.length <= 1 && (!s.paragraphs[0] || /^Publisert av /i.test(s.paragraphs[0]))) return true
+  return s.paragraphs.length < 2 && (s.lead + ' ' + bodyText).length < 220
+}
+
+function preferFull(list: StoryVM[], limit: number, minFallback = 4): StoryVM[] {
+  const full = list.filter((s) => !isStub(s))
+  if (full.length >= minFallback) return full.slice(0, limit)
+  const stubs = list.filter(isStub)
+  return [...full, ...stubs].slice(0, limit)
+}
+
 function partition(stories: StoryVM[]): Paper {
-  // API-et leverer sakene i redaksjonell prioriteringsrekkefølge.
-  const top = stories.slice(0, 5)
+  // Prioriter alltid fulle, lange avisartikler fremfor korte 1-setnings-stubber.
+  const fullStories = stories.filter((s) => !isStub(s))
+  const pool = fullStories.length >= 12 ? fullStories : stories
+  const top = pool.slice(0, 5)
+  const used = new Set(top.map((s) => s.id))
+
   const trondheim: StoryVM[] = []
   const norge: StoryVM[] = []
   const verden: StoryVM[] = []
 
-  for (const story of stories.slice(5)) {
+  for (const story of stories) {
+    if (used.has(story.id)) continue
     if (story.local || story.section === 'Trondheim') trondheim.push(story)
     else if (story.section === 'Norge' || story.section === 'Viktig for deg') norge.push(story)
     else if (story.section === 'Verden') verden.push(story)
@@ -430,9 +448,9 @@ function partition(stories: StoryVM[]): Paper {
 
   return {
     top,
-    trondheim: trondheim.slice(0, 16),
-    norge: norge.slice(0, 14),
-    verden: verden.slice(0, 14),
+    trondheim: preferFull(trondheim, 16),
+    norge: preferFull(norge, 14),
+    verden: preferFull(verden, 14),
   }
 }
 

@@ -38,9 +38,20 @@ const create = () => {
   const open = () => feedStore(path, load, first, () => time)
   return { load, store: open(), open, path, advance: (n: number) => (time += n) }
 }
-it('har alle åtte RSS-kildene, inkludert NRK Norge og NRK Urix', () => {
-  expect(feeds).toHaveLength(8)
-  expect(feeds.map((f) => f.id)).toEqual(['nrk', 'topp', 'norge', 'urix', 'vg', 'tv2', 'trondelag', 'adressa'])
+it('har alle ti RSS-kildene, inkludert NRK Norge, Urix, Viten og Kultur', () => {
+  expect(feeds).toHaveLength(10)
+  expect(feeds.map((f) => f.id)).toEqual([
+    'nrk',
+    'topp',
+    'norge',
+    'urix',
+    'viten',
+    'kultur',
+    'vg',
+    'tv2',
+    'trondelag',
+    'adressa',
+  ])
   expect(feeds.find((f) => f.id === 'norge')?.url).toBe('https://www.nrk.no/norge/toppsaker.rss')
   expect(feeds.find((f) => f.id === 'urix')?.url).toBe('https://www.nrk.no/urix/toppsaker.rss')
   expect(feeds.filter((f) => f.local).map((f) => f.id)).toEqual(['trondelag', 'adressa'])

@@ -7,6 +7,8 @@ export const feeds: Feed[] = [
   { id: 'topp', name: 'NRK', url: 'https://www.nrk.no/toppsaker.rss', local: false },
   { id: 'norge', name: 'NRK', url: 'https://www.nrk.no/norge/toppsaker.rss', local: false },
   { id: 'urix', name: 'NRK', url: 'https://www.nrk.no/urix/toppsaker.rss', local: false },
+  { id: 'viten', name: 'NRK', url: 'https://www.nrk.no/viten/toppsaker.rss', local: false },
+  { id: 'kultur', name: 'NRK', url: 'https://www.nrk.no/kultur/toppsaker.rss', local: false },
   { id: 'vg', name: 'VG', url: 'https://www.vg.no/rss/feed?categories=1068', local: false },
   { id: 'tv2', name: 'TV 2', url: 'https://www.tv2.no/rss/nyheter/', local: false },
   { id: 'trondelag', name: 'NRK Trøndelag', url: 'https://www.nrk.no/trondelag.rss', local: true },

@@ -61,18 +61,27 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
   const groups = prepare(articles, undefined, started)
   const bodies = bodyStore(directory)
 
-  // Fetch full text + image metadata for the 48 leading articles. One round
-  // fetches at most 40, so a second call picks up the remaining eight.
+  // Fetch full text + image metadata for up to 80 open articles across all
+  // sections (two rounds of 40) so every story in the newspaper has real depth.
   const topArticles: Article[] = []
   const seen = new Set<string>()
-  outer: for (const group of groups) {
+  const addOpen = (group: (typeof groups)[number]) => {
     for (const article of group.articles) {
+      if (article.paywall || article.feedId === 'adressa') continue
       const key = article.url.split(/[?#]/)[0]
       if (seen.has(key)) continue
       seen.add(key)
       topArticles.push(article)
-      if (topArticles.length >= 65) break outer
+      if (topArticles.length >= 80) return true
     }
+    return false
+  }
+  // Ensure local Trondheim stories always get full text first, then the rest in ranked order.
+  for (const group of groups) {
+    if (group.articles.some((a) => a.local) && addOpen(group)) break
+  }
+  for (const group of groups) {
+    if (addOpen(group)) break
   }
   await bodies.schedule(topArticles)
   await bodies.schedule(topArticles)
