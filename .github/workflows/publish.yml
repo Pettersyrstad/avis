@@ -43,6 +43,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GIT_API_KEY: ${{ secrets.GIT_API_KEY }}
         run: npm run build:edition
 
       - name: Klargjør GitHub Pages

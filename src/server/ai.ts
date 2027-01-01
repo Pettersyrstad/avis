@@ -19,6 +19,8 @@ export function aiSettings(env: NodeJS.ProcessEnv = process.env): { key: string;
   if (gemini) return { key: gemini, provider: 'gemini' }
   const deepseek = (env.DEEPSEEK_API_KEY || '').trim()
   if (deepseek) return { key: deepseek, provider: 'deepseek' }
+  const generic = (env.GIT_API_KEY || '').trim()
+  if (generic) return { key: generic, provider: generic.startsWith('sk-') ? 'deepseek' : 'gemini' }
   return { key: '', provider: 'deepseek' }
 }
 

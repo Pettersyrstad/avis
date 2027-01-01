@@ -54,6 +54,7 @@ interface WireEdition {
 
 interface OverlookedVM {
   title: string
+  points: string[]
   summary: string
   source: string
   url: string
@@ -202,9 +203,16 @@ function normalizeEdition(raw: unknown): EditionVM {
   const overlooked = Array.isArray(edition.overlooked)
     ? edition.overlooked
         .map((row) => {
-          const item = (row ?? {}) as { title?: unknown; summary?: unknown; source?: unknown; url?: unknown }
+          const item = (row ?? {}) as {
+            title?: unknown
+            points?: unknown
+            summary?: unknown
+            source?: unknown
+            url?: unknown
+          }
           return {
             title: asString(item.title),
+            points: asStringArray(item.points).slice(0, 2),
             summary: asString(item.summary),
             source: asString(item.source),
             url: asString(item.url),
@@ -569,7 +577,13 @@ function render() {
           a.target = '_blank'
           a.rel = 'noopener noreferrer'
           li.append(a, el('span', 'overlooked-source', ' · ' + item.source))
-          if (item.summary) li.append(el('p', 'overlooked-summary', item.summary))
+          if (item.points.length) {
+            const ul = el('ul', 'overlooked-points')
+            for (const pt of item.points) ul.append(el('li', '', pt))
+            li.append(ul)
+          } else if (item.summary) {
+            li.append(el('p', 'overlooked-summary', item.summary))
+          }
           return li
         }),
       )

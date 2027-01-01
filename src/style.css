@@ -809,6 +809,22 @@ article h3 {
   color: var(--muted);
 }
 
+.overlooked-points {
+  flex-basis: 100%;
+  margin: -4px 0 10px;
+  padding-left: 18px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--body);
+}
+
+.overlooked-points li {
+  display: list-item;
+  border: 0;
+  margin-bottom: 3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

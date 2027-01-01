@@ -41,7 +41,7 @@ function wordsOf(text: string): Set<string> {
 
 function stripAgencySuffix(title: string): string {
   return title
-    .replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press|1News|Deccan Chronicle|[A-Z0-9][A-Za-z0-9 .]{1,28})\s*$/, '')
+    .replace(/\s*[-–—]\s*(?:Reuters|AP News|Associated Press|1News|Deccan Chronicle|[A-Z0-9][A-Za-z0-9 .()]{1,34})\s*$/, '')
     .trim()
 }
 
@@ -94,9 +94,12 @@ async function translateAndSummarize(
   if (!items.length) return []
   const { key, provider } = aiSettings()
   if (key) {
-    const prompt = `Du oversetter internasjonale nyheter fra Reuters/AP til rent, enkelt norsk bokmål for en dagsavis.
-For hver sak: lag en kort, nøktern norsk overskrift (title) og én superkort setning på maks 115 tegn (summary) som forklarer kjernen i saken enkelt.
-Svar kun med JSON: {"items":[{"title":"...","summary":"..."}]}.`
+    const prompt = `Du oversetter internasjonale nyheter fra Reuters/AP til rent, naturlig og lettleselig norsk bokmål for en vanlig dagsavis.
+For hver sak:
+- title: kort, naturlig og nøktern norsk overskrift (uten direkteoversatt engelsk syntaks).
+- points: 1 til 2 superkorte, konkrete punkter (maks 115 tegn per punkt) på enkelt norsk som faktisk forklarer hva saken handler om og hvorfor den har betydning for verden.
+ALDRI skriv tomme standardsetninger som «Internasjonal nyhet fra nyhetsbyrå» eller «ikke på norske forsider».
+Svar kun med JSON: {"items":[{"title":"...","points":["...","..."]}]}.`
     const input = JSON.stringify(items.map((i) => ({ title: i.title, lead: i.description.slice(0, 220) })))
     try {
       let raw: string | undefined
@@ -137,18 +140,23 @@ Svar kun med JSON: {"items":[{"title":"...","summary":"..."}]}.`
       if (raw) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed?.items) && parsed.items.length === items.length) {
-          return items.map((item, i) => ({
-            title:
-              typeof parsed.items[i]?.title === 'string' && parsed.items[i].title.trim()
-                ? toBokmal(parsed.items[i].title.trim())
-                : item.title,
-            summary:
-              typeof parsed.items[i]?.summary === 'string' && parsed.items[i].summary.trim()
-                ? toBokmal(parsed.items[i].summary.trim()).slice(0, 160)
-                : undefined,
-            source: item.source,
-            url: item.url,
-          }))
+          return items.map((item, i) => {
+            const rawPoints = Array.isArray(parsed.items[i]?.points)
+              ? (parsed.items[i].points as unknown[])
+                  .filter((p): p is string => typeof p === 'string' && p.trim().length > 12)
+                  .slice(0, 2)
+                  .map((p) => toBokmal(p.trim()).slice(0, 140))
+              : []
+            return {
+              title:
+                typeof parsed.items[i]?.title === 'string' && parsed.items[i].title.trim()
+                  ? toBokmal(parsed.items[i].title.trim())
+                  : item.title,
+              ...(rawPoints.length ? { points: rawPoints } : {}),
+              source: item.source,
+              url: item.url,
+            }
+          })
         }
       }
     } catch {
