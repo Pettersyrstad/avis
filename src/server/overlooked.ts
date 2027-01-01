@@ -110,7 +110,7 @@ Svar kun med JSON: {"items":[{"title":"...","points":["...","..."]}]}.`
             `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent?key=${encodeURIComponent(key)}`,
             {
               method: 'POST',
-              signal: AbortSignal.timeout(18000),
+              signal: AbortSignal.timeout(30000),
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: prompt }] },
@@ -141,7 +141,8 @@ Svar kun med JSON: {"items":[{"title":"...","points":["...","..."]}]}.`
         if (res.ok) raw = (await res.json())?.choices?.[0]?.message?.content
       }
       if (raw) {
-        const parsed = JSON.parse(raw)
+        const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '')
+        const parsed = JSON.parse(cleaned)
         if (Array.isArray(parsed?.items) && parsed.items.length === items.length) {
           return items.map((item, i) => {
             const rawPoints = Array.isArray(parsed.items[i]?.points)

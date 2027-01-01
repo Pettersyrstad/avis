@@ -812,7 +812,8 @@ export function parseSummaries(raw: string, allowedIds: string[]) {
   const result = new Map<string, Summary>()
   let payload
   try {
-    payload = JSON.parse(raw)
+    const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '')
+    payload = JSON.parse(cleaned)
   } catch {
     return result
   }
