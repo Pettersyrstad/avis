@@ -105,10 +105,10 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
   })
   if (useAi) {
     // Begrens til fire korte modellkall per utgave.
-    const aiGroups = groups.slice(0, 8).map(withBody)
-    for (let i = 0; i < aiGroups.length; i += 2) {
+    const aiGroups = groups.slice(0, 4).map(withBody)
+    for (let i = 0; i < aiGroups.length; i += 1) {
       if (ai.status === 'error') break
-      await ai.schedule(aiGroups.slice(i, i + 2))
+      await ai.schedule(aiGroups.slice(i, i + 1))
     }
   }
 

@@ -83,7 +83,12 @@ async function completeGemini(
   request: typeof fetch,
 ): Promise<Map<string, Summary>> {
   const aliases = groups.map((group, i) => ({ ...group, id: String.fromCharCode(97 + i) }))
-  const userContent = sourcePayload(aliases)
+  const userContent = sourcePayload(
+    aliases.map((g) => ({
+      ...g,
+      articles: g.articles.map((a) => ({ ...a, body: [(a.body ?? []).join(' ').slice(0, 1900)] })),
+    })),
+  )
   const string = { type: 'STRING' }
   const responseSchema = {
     type: 'OBJECT',
@@ -118,12 +123,18 @@ async function completeGemini(
       `https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent?key=${encodeURIComponent(key)}`,
       {
         method: 'POST',
-        signal: AbortSignal.timeout(120000),
+        signal: AbortSignal.timeout(45000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: editorialPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userContent }] }],
-          generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema },
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+            responseSchema,
+            maxOutputTokens: 2500,
+            ...(name.includes('latest') ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}),
+          },
         }),
       },
     )
