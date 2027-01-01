@@ -420,24 +420,36 @@ it('kobler Gemini-svar i flere deler til riktig sak med lang id', async () => {
     { ...group, id: 'fedcba9876543210' },
   ]
   const text = JSON.stringify({ stories: [{ id: 'b', ...summary }] })
-  const request = vi
-    .fn()
-    .mockResolvedValue(
-      Response.json({
-        candidates: [
-          {
-            content: {
-              parts: [
-                { thought: true, text: 'irrelevant' },
-                { text: text.slice(0, 15) },
-                { text: text.slice(15) },
-              ],
-            },
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { thought: true, text: 'irrelevant' },
+              { text: text.slice(0, 15) },
+              { text: text.slice(15) },
+            ],
           },
-        ],
-      }),
-    )
+        },
+      ],
+    }),
+  )
   const result = await complete(input, 'test', request, 'gemini')
   expect(result.get(input[1].id)).toEqual(summary)
   expect(result.has(input[0].id)).toBe(false)
+})
+
+it('prøver enkelt JSON-format når modellen avviser skjemaet', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('', { status: 400 }))
+    .mockResolvedValueOnce(geminiResponse({ stories: [{ id: 'a', ...summary }] }))
+  vi.stubEnv('GEMINI_MODEL', '')
+  try {
+    expect((await complete([group], 'test', request, 'gemini')).get('a')).toEqual(summary)
+    expect(JSON.parse(request.mock.calls[1][1].body).generationConfig.responseSchema).toBeUndefined()
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

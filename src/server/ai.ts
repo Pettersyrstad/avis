@@ -117,8 +117,8 @@ async function completeGemini(
       },
     },
   }
-  let model = process.env.GEMINI_MODEL || discoveredGeminiModel || 'gemini-flash-lite-latest'
-  const send = (name: string) =>
+  let model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest'
+  const send = (name: string, simple = false) =>
     request(
       `https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent?key=${encodeURIComponent(key)}`,
       {
@@ -131,9 +131,11 @@ async function completeGemini(
           generationConfig: {
             temperature: 0,
             responseMimeType: 'application/json',
-            responseSchema,
+            ...(simple ? {} : { responseSchema }),
             maxOutputTokens: 2500,
-            ...(name.includes('latest') ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}),
+            ...(!simple && name === 'gemini-flash-latest'
+              ? { thinkingConfig: { thinkingLevel: 'minimal' } }
+              : {}),
           },
         }),
       },
@@ -154,6 +156,7 @@ async function completeGemini(
       response = await send(model)
     }
   }
+  if (response.status === 400 && !process.env.GEMINI_MODEL) response = await send(model, true)
   if (!response.ok) {
     console.warn('AI HTTP', response.status)
   }
