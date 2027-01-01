@@ -80,9 +80,38 @@ export async function resolveGeminiModel(key: string, request: typeof fetch = fe
 async function completeGemini(
   groups: Group[],
   key: string,
-  userContent: string,
   request: typeof fetch,
 ): Promise<Map<string, Summary>> {
+  const aliases = groups.map((group, i) => ({ ...group, id: String.fromCharCode(97 + i) }))
+  const userContent = sourcePayload(aliases)
+  const string = { type: 'STRING' }
+  const responseSchema = {
+    type: 'OBJECT',
+    required: ['stories'],
+    properties: {
+      stories: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          required: ['id', 'title', 'lead', 'paragraphs', 'section'],
+          properties: {
+            id: { ...string, enum: aliases.map((a) => a.id) },
+            title: string,
+            lead: string,
+            paragraphs: { type: 'ARRAY', items: string },
+            section: { ...string, enum: ['Trondheim', 'Norge', 'Verden', 'Viktig for deg'] },
+            arguments: {
+              type: 'OBJECT',
+              nullable: true,
+              properties: { for: string, against: string },
+              required: ['for', 'against'],
+            },
+            factNote: { ...string, nullable: true },
+          },
+        },
+      },
+    },
+  }
   let model = process.env.GEMINI_MODEL || discoveredGeminiModel || 'gemini-flash-lite-latest'
   const send = (name: string) =>
     request(
@@ -94,7 +123,7 @@ async function completeGemini(
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: editorialPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userContent }] }],
-          generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+          generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema },
         }),
       },
     )
@@ -120,11 +149,16 @@ async function completeGemini(
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('Gemini HTTP ' + response.status)
   const body = await response.json()
-  const text = body?.candidates?.[0]?.content?.parts?.[0]?.text
-  return parseSummaries(
-    typeof text === 'string' ? text : '',
-    groups.map((g) => g.id),
-  )
+  const parts = body?.candidates?.[0]?.content?.parts ?? []
+  const text = parts
+    .filter((p: { thought?: boolean }) => !p.thought)
+    .map((p: { text?: string }) => p.text ?? '')
+    .join('')
+  const ids = aliases.map((a) => a.id)
+  const parsed = parseSummaries(text, ids)
+  if (parsed.size !== ids.length)
+    console.warn('Gemini resultat', body?.candidates?.[0]?.finishReason, 'tegn', text.length)
+  return new Map([...parsed].map(([id, value]) => [groups[ids.indexOf(id)].id, value]))
 }
 
 async function completeDeepSeek(
@@ -179,7 +213,7 @@ export async function complete(
 ) {
   const userContent = sourcePayload(groups)
   return provider === 'gemini'
-    ? completeGemini(groups, key, userContent, request)
+    ? completeGemini(groups, key, request)
     : completeDeepSeek(groups, key, userContent, request)
 }
 

@@ -280,7 +280,8 @@ it('tar vare på arguments fra modellen i hurtiglageret', async () => {
     ...summary,
     arguments: {
       for: 'Broen gjør hverdagen enklere for innbyggerne og gir kortere reisevei til jobb og skole.',
-      against: 'Broen ble dyrere enn planlagt for kommunen og kostet over 200 millioner kroner mer enn budsjettert.',
+      against:
+        'Broen ble dyrere enn planlagt for kommunen og kostet over 200 millioner kroner mer enn budsjettert.',
     },
   }
   const request = vi.fn().mockResolvedValue(
@@ -318,7 +319,10 @@ it('velger Gemini først når GEMINI_API_KEY eller GOOGLE_API_KEY er satt', () =
     key: 'g',
     provider: 'gemini',
   })
-  expect(aiSettings({ GEMINI_API_KEY: '   ', DEEPSEEK_API_KEY: 'd' })).toEqual({ key: 'd', provider: 'deepseek' })
+  expect(aiSettings({ GEMINI_API_KEY: '   ', DEEPSEEK_API_KEY: 'd' })).toEqual({
+    key: 'd',
+    provider: 'deepseek',
+  })
   expect(aiSettings({ DEEPSEEK_API_KEY: 'd' })).toEqual({ key: 'd', provider: 'deepseek' })
   expect(aiSettings({})).toEqual({ key: '', provider: 'deepseek' })
 })
@@ -341,7 +345,7 @@ it('kaller Google Gemini API med gemini-flash-lite-latest, systeminstruks og JSO
     const payload = JSON.parse(init.body)
     expect(payload.systemInstruction.parts[0].text).toContain('norsk avisredaktør')
     expect(payload.contents[0].role).toBe('user')
-    expect(payload.generationConfig).toEqual({ temperature: 0, responseMimeType: 'application/json' })
+    expect(payload.generationConfig).toMatchObject({ temperature: 0, responseMimeType: 'application/json' })
     const sources = JSON.parse(payload.contents[0].parts[0].text)
     expect(sources[0].id).toBe('a')
     expect(sources[0].sources[0].title).toBe('Ny bro åpnet')
@@ -408,4 +412,32 @@ it('beholder reservasjonen når Gemini feiler med serverfeil', async () => {
   await ai.schedule([group])
   expect(ai.status).toBe('error')
   expect(request).toHaveBeenCalledOnce()
+})
+
+it('kobler Gemini-svar i flere deler til riktig sak med lang id', async () => {
+  const input = [
+    { ...group, id: '0123456789abcdef' },
+    { ...group, id: 'fedcba9876543210' },
+  ]
+  const text = JSON.stringify({ stories: [{ id: 'b', ...summary }] })
+  const request = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: 'irrelevant' },
+                { text: text.slice(0, 15) },
+                { text: text.slice(15) },
+              ],
+            },
+          },
+        ],
+      }),
+    )
+  const result = await complete(input, 'test', request, 'gemini')
+  expect(result.get(input[1].id)).toEqual(summary)
+  expect(result.has(input[0].id)).toBe(false)
 })
