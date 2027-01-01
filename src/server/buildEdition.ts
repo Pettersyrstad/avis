@@ -104,11 +104,11 @@ export async function buildEdition(options: BuildOptions = {}): Promise<Edition>
     }),
   })
   if (useAi) {
-    // Kjør i små, raske batcher på 4 saker (topp 16 saker) så Gemini aldri timer ut.
-    const aiGroups = groups.slice(0, 16).map(withBody)
-    for (let i = 0; i < aiGroups.length; i += 4) {
+    // Begrens til fire korte modellkall per utgave.
+    const aiGroups = groups.slice(0, 8).map(withBody)
+    for (let i = 0; i < aiGroups.length; i += 2) {
       if (ai.status === 'error') break
-      await ai.schedule(aiGroups.slice(i, i + 4))
+      await ai.schedule(aiGroups.slice(i, i + 2))
     }
   }
 
@@ -135,7 +135,7 @@ if (isMain) {
     .then((edition) => {
       const ok = edition.feeds.filter((feed) => !feed.error).length
       console.log(
-        `Dagsavis skrevet: ${edition.stories.length} saker, ${ok}/${edition.feeds.length} kilder, KI-artikler: ${edition.stories.filter(s=>s.ai).length}, notiser: ${edition.overlooked?.length??0}, AI: ${edition.ai}`,
+        `Dagsavis skrevet: ${edition.stories.length} saker, ${ok}/${edition.feeds.length} kilder, KI-artikler: ${edition.stories.filter((s) => s.ai).length}, notiser: ${edition.overlooked?.length ?? 0}, AI: ${edition.ai}`,
       )
     })
     .catch((error) => {

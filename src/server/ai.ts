@@ -52,13 +52,18 @@ export async function resolveGeminiModel(key: string, request: typeof fetch = fe
       { signal: AbortSignal.timeout(10000) },
     )
     if (res.ok) {
-      const json = (await res.json()) as { models?: { name?: string; supportedGenerationMethods?: string[] }[] }
+      const json = (await res.json()) as {
+        models?: { name?: string; supportedGenerationMethods?: string[] }[]
+      }
       const models = (json.models ?? [])
         .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
         .map((m) => (m.name ?? '').replace(/^models\//, ''))
       const flash =
         models.find((m) => /^gemini-.*flash-latest$/i.test(m)) ??
-        models.filter((m) => /^gemini-[\d.]+-flash/i.test(m) && !/image|audio|tts|live|thinking/i.test(m)).sort().pop() ??
+        models
+          .filter((m) => /^gemini-[\d.]+-flash/i.test(m) && !/image|audio|tts|live|thinking/i.test(m))
+          .sort()
+          .pop() ??
         models.find((m) => /flash/i.test(m) && !/image|audio|tts|live/i.test(m)) ??
         models[0]
       if (flash) {
@@ -84,7 +89,7 @@ async function completeGemini(
       `https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent?key=${encodeURIComponent(key)}`,
       {
         method: 'POST',
-        signal: AbortSignal.timeout(75000),
+        signal: AbortSignal.timeout(120000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: editorialPrompt }] },
@@ -103,14 +108,14 @@ async function completeGemini(
     }
   }
   if (!process.env.GEMINI_MODEL && (response.status === 503 || response.status === 429)) {
-    const lite = model==='gemini-flash-lite-latest'?'gemini-flash-latest':'gemini-flash-lite-latest'
+    const lite = model === 'gemini-flash-lite-latest' ? 'gemini-flash-latest' : 'gemini-flash-lite-latest'
     if (model !== lite) {
       model = lite
       response = await send(model)
     }
   }
   if (!response.ok) {
-    console.warn('AI HTTP',response.status)
+    console.warn('AI HTTP', response.status)
   }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('Gemini HTTP ' + response.status)
@@ -155,7 +160,7 @@ async function completeDeepSeek(
   )
     response = await send('deepseek-flash')
   if (!response.ok) {
-    console.warn('AI HTTP',response.status)
+    console.warn('AI HTTP', response.status)
   }
   if (rejectedStatuses.includes(response.status)) throw new RequestRejected()
   if (!response.ok) throw new Error('DeepSeek HTTP ' + response.status)
@@ -186,12 +191,7 @@ type Run = (
   provider?: Provider,
 ) => Promise<Map<string, Summary>>
 
-export function summarizer(
-  key?: string,
-  directory?: string,
-  run: Run = complete,
-  provider?: Provider,
-) {
+export function summarizer(key?: string, directory?: string, run: Run = complete, provider?: Provider) {
   const memo = disk<Record<string, Summary | null>>('summaries', {}, directory)
   let busy = false
   let failed = false
@@ -233,9 +233,10 @@ export function summarizer(
         if (summary) for (const id of keys(group)) memo.value[id] = summary
       }
       memo.save()
-      console.log('KI godkjente saker',output.size,'av',batch.length)
+      console.log('KI godkjente saker', output.size, 'av', batch.length)
       failed = output.size !== batch.length
     } catch (error) {
+      console.warn('KI-kall feilet', error instanceof Error ? error.name : 'ukjent')
       failed = true
       if (error instanceof RequestRejected) {
         for (const group of batch) for (const id of keys(group)) delete memo.value[id]
